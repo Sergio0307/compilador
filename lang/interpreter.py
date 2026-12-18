@@ -1,4 +1,4 @@
-"""Fase 4: intérprete de Instinct (spec 2.7).
+"""Fase 4: intérprete de Instinct
 
 Ejecuta un turno completo de una criatura ya compilada, con su presupuesto
 de 100 instrucciones. El mundo (world/) llama a
@@ -17,18 +17,19 @@ Las tres piezas:
 Nada de esto importa world/: el mundo entra por parámetro.
 """
 
-from lang.ast_nodes import Goto, IfGoto, Assign, Call
+from lang.actions import ACTION_BY_NAME
+from lang.ast_nodes import Assign, Call, Goto, IfGoto
 from lang.catalog import CONSTANTS, PERCEPTIONS
 from lang.errors import RuntimeFault
-from lang.values import binary, unary, is_truthy, require_numbers
-from lang.actions import ACTION_BY_NAME
+from lang.values import binary, is_truthy, require_numbers, unary
 
-MAX_INSTRUCTIONS = 100   # spec 2.7
+MAX_INSTRUCTIONS = 100
 
 
 # --------------------------------------------------------------------------
 # Funciones reservadas (spec 2.6)
 # --------------------------------------------------------------------------
+
 
 def _require_coords(fname, x, y, line=None, col=None, filename=None):
     """see()/name() esperan coordenadas numéricas, no texto."""
@@ -53,6 +54,7 @@ FUNCTION_BY_NAME = {"see": _see, "name": _name}
 # --------------------------------------------------------------------------
 # Programa y estado de la criatura
 # --------------------------------------------------------------------------
+
 
 class Program:
     """Instrucciones lineales de una especie y dónde caen sus etiquetas.
@@ -84,21 +86,22 @@ class CreatureExecution:
 
     def __init__(self, program, entry="start"):
         self.program = program
-        self.pc = program.labels.get(entry, 0)   # índice en instructions
-        self.variables = {}                       # memoria propia
-        self.waiting = 0                          # turnos dormidos por wait(n)
+        self.pc = program.labels.get(entry, 0)  # índice en instructions
+        self.variables = {}  # memoria propia
+        self.waiting = 0  # turnos dormidos por wait(n)
 
 
 # --------------------------------------------------------------------------
 # Contexto de evaluación: el contrato de los .evaluate y de las acciones
 # --------------------------------------------------------------------------
 
+
 class EvalContext:
     def __init__(self, creature, world, state):
         self.creature = creature
         self.world = world
         self.state = state
-        self.filename = getattr(creature.species_def, 'filename', '<unknown>')
+        self.filename = getattr(creature.species_def, "filename", "<unknown>")
 
     def resolve(self, name, line=None, col=None):
         """Variable propia -> constante -> percepción; si no, error."""
@@ -109,7 +112,10 @@ class EvalContext:
         if name in PERCEPTIONS:
             return self.world.perception(self.creature, name)
         raise RuntimeFault(
-            f"variable '{name}' leída antes de asignarse", line=line, col=col, filename=self.filename
+            f"variable '{name}' leída antes de asignarse",
+            line=line,
+            col=col,
+            filename=self.filename,
         )
 
     def binary(self, op, a, b, line=None, col=None):
@@ -121,7 +127,12 @@ class EvalContext:
     def call_function(self, name, arg_values, line=None, col=None):
         impl = FUNCTION_BY_NAME.get(name)
         if impl is None:
-            raise RuntimeFault(f"función desconocida '{name}'", line=line, col=col, filename=self.filename)
+            raise RuntimeFault(
+                f"función desconocida '{name}'",
+                line=line,
+                col=col,
+                filename=self.filename,
+            )
         return impl(self, arg_values, line, col, self.filename)
 
 
@@ -129,24 +140,25 @@ class EvalContext:
 # Intérprete
 # --------------------------------------------------------------------------
 
+
 class Interpreter:
     def __init__(self):
         self.actions = ACTION_BY_NAME
-        self._handlers = {                 # despacho por tipo, sin ifs
-            Goto:   self._do_goto,
+        self._handlers = {  # despacho por tipo, sin ifs
+            Goto: self._do_goto,
             IfGoto: self._do_if,
             Assign: self._do_assign,
-            Call:   self._do_call,
+            Call: self._do_call,
         }
 
     def run_turn(self, creature, world):
         """Ejecuta el turno actual. Puede lanzar RuntimeFault: el mundo lo
         captura, mata al bicho y lo registra."""
         state = creature.execution
-        if state.waiting > 0:              # aún dormido: se salta el turno
+        if state.waiting > 0:  # aún dormido: se salta el turno
             state.waiting -= 1
             return
-        if not state.program.instructions: # 'start:' vacío: no hay nada
+        if not state.program.instructions:  # 'start:' vacío: no hay nada
             return
 
         world.update_perceptions(creature)  # spec 2.7.2: snapshot

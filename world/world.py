@@ -21,10 +21,9 @@ import random
 
 from lang.catalog import CONSTANTS
 from lang.errors import RuntimeFault
-from lang.interpreter import Interpreter, Program, CreatureExecution
-
+from lang.interpreter import CreatureExecution, Interpreter, Program
 from world.creature import Creature
-from world.terrain import Terrain, ROCK
+from world.terrain import ROCK, Terrain
 
 
 def _sign(value):
@@ -36,12 +35,12 @@ class World:
     def __init__(self, width=40, height=20, seed=None):
         self.terrain = Terrain(width, height)
         self.tick = 0
-        self.creatures = []        # orden de creación = orden de turno
-        self.roars = []            # [(tick, x, y, value), ...]
-        self.log = []              # eventos: (tipo, tick, nombre, valor)
+        self.creatures = []
+        self.roars = []
+        self.log = []
         self.interpreter = Interpreter()
         self.random = random.Random(seed)
-        self._programs = {}        # id(SpeciesDef) -> Program (compartido)
+        self._programs = {}
 
     # ------------------------------------------------------------------
     # Población
@@ -59,7 +58,8 @@ class World:
         creature = Creature(
             species_def,
             CreatureExecution(self._program_of(species_def)),
-            x, y,
+            x,
+            y,
         )
         self.creatures.append(creature)
         return creature
@@ -95,7 +95,7 @@ class World:
         Al cerrar la ronda avancen el tick y caducan los rugidos viejos.
         Devuelve la lista de vivas.
         """
-        for creature in list(self.creatures):   # copia: reproduce añade
+        for creature in list(self.creatures):
             if not creature.alive:
                 continue
             try:
@@ -124,8 +124,10 @@ class World:
 
     def _nearby_creatures(self, creature):
         return [
-            other for other in self.creatures
-            if other.alive and other is not creature
+            other
+            for other in self.creatures
+            if other.alive
+            and other is not creature
             and self._distance_to(creature, other.x, other.y) <= creature.vision
         ]
 
@@ -155,13 +157,16 @@ class World:
         rocks = self._rocks_in_vision(creature)
 
         enemy_dist, enemy_dx, enemy_dy = self._nearest(
-            creature, [(c.x, c.y) for c in enemies])
+            creature, [(c.x, c.y) for c in enemies]
+        )
         ally_dist, ally_dx, ally_dy = self._nearest(
-            creature, [(c.x, c.y) for c in allies])
+            creature, [(c.x, c.y) for c in allies]
+        )
         object_dist, object_dx, object_dy = self._nearest(creature, rocks)
 
         heard = [
-            r for r in self.roars
+            r
+            for r in self.roars
             if r[0] >= self.tick - 2
             and self._distance_to(creature, r[1], r[2]) <= creature.vision
         ]
@@ -184,11 +189,15 @@ class World:
             "tick": self.tick,
             "total_creatures": sum(1 for c in self.creatures if c.alive),
             "total_allies": sum(
-                1 for c in self.creatures
-                if c.alive and c is not creature and c.faction == creature.faction),
+                1
+                for c in self.creatures
+                if c.alive and c is not creature and c.faction == creature.faction
+            ),
             "total_enemies": sum(
-                1 for c in self.creatures
-                if c.alive and c is not creature and c.faction != creature.faction),
+                1
+                for c in self.creatures
+                if c.alive and c is not creature and c.faction != creature.faction
+            ),
             "random": self.random.randint(0, 99),
             # cerca (radio de visión)
             "allies_near": len(allies),
@@ -221,8 +230,11 @@ class World:
             return CONSTANTS["NONE"]
         other = self.creature_at(x, y)
         if other is not None and other is not creature:
-            return CONSTANTS["ALLY"] if other.faction == creature.faction \
+            return (
+                CONSTANTS["ALLY"]
+                if other.faction == creature.faction
                 else CONSTANTS["ENEMY"]
+            )
         if self.terrain.terrain_at(x, y) == ROCK:
             return CONSTANTS["OBJECT"]
         return CONSTANTS["GROUND"]
@@ -256,8 +268,8 @@ class World:
         """Daña a quien haya en la casilla relativa; (0,0) es la propia."""
         target = self.creature_at(creature.x + dx, creature.y + dy)
         if target is None:
-            return                      # golpe al aire
-        target.health = min(target.max_health, target.health - damage)
+            return  # Violinazo
+        target.health = target.health - damage
         if target.health <= 0:
             target.health = 0
             self.kill(target, f"{kind} de {creature.species}")
@@ -270,8 +282,7 @@ class World:
         self._hurt(creature, dx, dy, damage, "consume")
         if not creature.alive:
             return
-        creature.health = max(
-            0, min(creature.max_health, creature.health + heal))
+        creature.health = max(0, min(creature.max_health, creature.health + heal))
         if creature.health == 0:
             self.kill(creature, "consume con cura no positiva")
 
