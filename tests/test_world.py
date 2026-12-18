@@ -192,7 +192,7 @@ def test_percepciones():
     assert p["health"] == 10 and p["age"] == 0 and p["lifespan"] == 100
     assert p["species"] == "Uruk" and p["faction"] == "isengard"
     assert (p["x"], p["y"]) == (5, 5) and p["vision"] == 2
-    assert p["terrain_here"] == 0 and p["reserve_here"] == 7
+    assert p["terrain_here"] == "." and p["reserve_here"] == 7
     assert p["width"] == 10 and p["height"] == 10 and p["tick"] == 0
     assert p["total_creatures"] == 3
     assert p["total_allies"] == 1 and p["total_enemies"] == 1  # excluye a 'a'
@@ -250,13 +250,13 @@ def test_see_nombre():
     assert w.see(a, 5, 5) == CONSTANTS["ALLY"]    # la casilla propia: ALLY
     assert w.name_at(a, 5, 5) == "Uruk"           # nombre de la propia especie
     assert w.name_at(a, 7, 5) == "Orc"
-    assert w.name_at(a, 6, 7) == "Rock"
-    assert w.name_at(a, 5, 6) == ""
+    assert w.name_at(a, 6, 7) == "#"              # objeto roca (sin object_defs, devuelve char)
+    assert w.name_at(a, 5, 6) == "."              # terreno suelo por defecto
     assert w.see(a, 5, 9) == CONSTANTS["NONE"]     # dist 4 > vision 3
     assert w.name_at(a, 5, 9) == ""
     borde = w.add_creature(compilar(vision=3), 1, 5)
-    assert w.see(borde, -1, 5) == CONSTANTS["OBJECT"]  # fuera = roca
-    assert w.name_at(borde, -1, 5) == "Rock"
+    assert w.see(borde, -1, 5) == CONSTANTS["OBJECT"]  # fuera del mapa = muro
+    assert w.name_at(borde, -1, 5) == ""           # fuera del mapa: texto vacío (spec)
     print("  OK, ALLY/ENEMY/OBJECT/GROUND, radio y borde-roca")
     print("=== see y name OK ===\n")
 

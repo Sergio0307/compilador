@@ -10,6 +10,10 @@ Cumple el contrato que lang/interpreter.py y lang/actions.py ya exigen:
 El mundo no interpreta programas: llama a Interpreter.run_turn y captura
 RuntimeFault (el bicho muere de un ictus y queda en el log).
 
+El mundo puede construirse desde cero (terreno por defecto) o a partir de
+cargadores de recursos (terrenos .te, objetos .ob, mapas .map) cargados con
+loaders/.
+
 Reglas fijadas en el diseño:
  - radio de visión cuadrado de Chebyshev, sin línea de visión;
  - roars_near = rugidos del tick anterior dentro del radio;
@@ -24,7 +28,7 @@ from lang.catalog import CONSTANTS
 from lang.errors import RuntimeFault
 from lang.interpreter import CreatureExecution, Interpreter, Program
 from world.creature import Creature
-from world.terrain import ROCK, Terrain
+from world.terrain import GROUND, ROCK, Terrain
 
 
 def _sign(value):
@@ -33,8 +37,31 @@ def _sign(value):
 
 
 class World:
-    def __init__(self, width=40, height=20, seed=None):
-        self.terrain = Terrain(width, height)
+    def __init__(
+        self,
+        width=40,
+        height=20,
+        seed=None,
+        terrain_defs=None,
+        object_defs=None,
+        map_def=None,
+    ):
+        """Crea el mundo.
+
+        Si se pasa `map_def` (un MapDef del map_loader), la rejilla se
+        construye a partir de él. Si no, se crea una rejilla vacía de suelo
+        por defecto ('.').
+        """
+        if map_def is not None:
+            self.terrain = Terrain.from_map_def(
+                map_def, terrain_defs or {}, object_defs or {}
+            )
+            self.width = map_def.width
+            self.height = map_def.height
+        else:
+            self.terrain = Terrain(width, height, terrain_defs or {}, object_defs or {})
+            self.width = width
+            self.height = height
         self.tick = 0
         self.creatures = []
         self.roars = []
@@ -42,6 +69,17 @@ class World:
         self.interpreter = Interpreter()
         self.random = random.Random(seed)
         self._programs = {}
+
+    @classmethod
+    def from_loaders(cls, map_def, terrain_defs, object_defs, seed=None):
+        """Crea un mundo a partir de un MapDef y diccionarios de definiciones
+        de terreno y objeto (cargados con loaders/)."""
+        return cls(
+            terrain_defs=terrain_defs,
+            object_defs=object_defs,
+            map_def=map_def,
+            seed=seed,
+        )
 
     # ------------------------------------------------------------------
     # Población
@@ -137,12 +175,13 @@ class World:
         ]
 
     def _rocks_in_vision(self, creature):
+        """Casillas con un objeto dentro del radio de visión."""
         v = creature.vision
         return [
             (x, y)
             for y in range(creature.y - v, creature.y + v + 1)
             for x in range(creature.x - v, creature.x + v + 1)
-            if self.terrain.terrain_at(x, y) == ROCK
+            if self.terrain.object_at(x, y) is not None
         ]
 
     def _nearest(self, creature, points):
@@ -186,7 +225,7 @@ class World:
             "faction": creature.faction,
             "x": creature.x,
             "y": creature.y,
-            "terrain_here": self.terrain.terrain_at(creature.x, creature.y),
+            "terrain_here": self.terrain.terrain_name_at(creature.x, creature.y),
             "reserve_here": self.terrain.reserve_at(creature.x, creature.y),
             # mundo
             "width": self.terrain.width,
@@ -231,7 +270,12 @@ class World:
 
     def see(self, creature, x, y):
         """NONE si no se ve, si no, ALLY/ENEMY > OBJECT > GROUND.
-        La propia casilla devuelve ALLY."""
+        La propia casilla devuelve ALLY.
+        Fuera del mapa pero dentro del radio devuelve OBJECT (muro)."""
+        if not self.terrain.in_bounds(x, y):
+            if self._distance_to(creature, x, y) <= creature.vision:
+                return CONSTANTS["OBJECT"]
+            return CONSTANTS["NONE"]
         if self._distance_to(creature, x, y) > creature.vision:
             return CONSTANTS["NONE"]
         other = self.creature_at(x, y)
@@ -243,7 +287,7 @@ class World:
                 if other.faction == creature.faction
                 else CONSTANTS["ENEMY"]
             )
-        if self.terrain.terrain_at(x, y) == ROCK:
+        if self.terrain.object_at(x, y) is not None:
             return CONSTANTS["OBJECT"]
         return CONSTANTS["GROUND"]
 
@@ -257,9 +301,10 @@ class World:
             if other is creature:
                 return creature.species  # propia casilla
             return other.species
-        if self.terrain.terrain_at(x, y) == ROCK:
-            return "Rock"
-        return ""
+        obj_name = self.terrain.object_name_at(x, y)
+        if obj_name is not None:
+            return obj_name
+        return self.terrain.terrain_name_at(x, y)
 
     # ------------------------------------------------------------------
     # Acciones
