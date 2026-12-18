@@ -12,9 +12,10 @@ RuntimeFault (el bicho muere de un ictus y queda en el log).
 
 Reglas fijadas en el diseño:
  - radio de visión cuadrado de Chebyshev, sin línea de visión;
- - roars_near = rugidos de los últimos 3 ticks dentro del radio;
- - reproduce sin coste para el padre; reserve_here es informativa;
- - orden de turno = orden de creación; age +1 al final de su turno.
+ - roars_near = rugidos del tick anterior dentro del radio;
+ - reproduce cuesta vida a la madre (debe tener más de `health`);
+ - orden de turno = sorteo aleatorio cada tick;
+ - al final de cada tick: -1 vida y +1 edad a cada viva.
 """
 
 import random
@@ -90,24 +91,28 @@ class World:
     # ------------------------------------------------------------------
 
     def run_round(self):
-        """Una ronda: cada criatura viva hace su turno, en orden de creación.
+        """Una ronda: cada criatura viva hace su turno, en orden sorteado al azar.
 
-        Al cerrar la ronda avancen el tick y caducan los rugidos viejos.
-        Devuelve la lista de vivas.
+        Al cerrar la ronda avanzan el tick y caducan los rugidos viejos.
+        Devuelve la lista de criaturas vivas.
         """
-        for creature in list(self.creatures):
-            if not creature.alive:
-                continue
+        vivos = [c for c in self.creatures if c.alive]
+        self.random.shuffle(vivos)  # spec 2.7.1: orden aleatorio cada tick
+        for creature in vivos:
             try:
                 self.interpreter.run_turn(creature, self)
             except RuntimeFault as fault:
                 self.kill(creature, f"ictus: {fault.message}")
             if creature.alive:
                 creature.age += 1
+                creature.health -= 1
+                if creature.health <= 0:
+                    creature.health = 0
+                    self.kill(creature, "agotamiento")
                 if creature.age >= creature.lifespan:
                     self.kill(creature, "vejez")
         self.tick += 1
-        self.roars = [r for r in self.roars if r[0] >= self.tick - 2]
+        self.roars = [r for r in self.roars if r[0] >= self.tick - 1]
         return [c for c in self.creatures if c.alive]
 
     # ------------------------------------------------------------------
@@ -167,7 +172,7 @@ class World:
         heard = [
             r
             for r in self.roars
-            if r[0] >= self.tick - 2
+            if r[0] == self.tick - 1
             and self._distance_to(creature, r[1], r[2]) <= creature.vision
         ]
 
@@ -221,15 +226,18 @@ class World:
         return creature.perceptions.get(name, 0)
 
     # ------------------------------------------------------------------
-    # Funciones reservadas (spec 2.6): coordenadas ABSOLUTAS
+    # Funciones reservadas: coordenadas ABSOLUTAS
     # ------------------------------------------------------------------
 
     def see(self, creature, x, y):
-        """NONE si no se ve; si no, ALLY/ENEMY > OBJECT > GROUND."""
+        """NONE si no se ve, si no, ALLY/ENEMY > OBJECT > GROUND.
+        La propia casilla devuelve ALLY."""
         if self._distance_to(creature, x, y) > creature.vision:
             return CONSTANTS["NONE"]
         other = self.creature_at(x, y)
-        if other is not None and other is not creature:
+        if other is not None:
+            if other is creature:
+                return CONSTANTS["ALLY"]
             return (
                 CONSTANTS["ALLY"]
                 if other.faction == creature.faction
@@ -240,18 +248,21 @@ class World:
         return CONSTANTS["GROUND"]
 
     def name_at(self, creature, x, y):
-        """Nombre de lo que hay en (x, y); '' si no se ve o no hay nada."""
+        """Nombre de lo que hay en (x, y), '' si no se ve o no hay nada.
+        La propia casilla devuelve la especie de la criatura."""
         if self._distance_to(creature, x, y) > creature.vision:
             return ""
         other = self.creature_at(x, y)
-        if other is not None and other is not creature:
+        if other is not None:
+            if other is creature:
+                return creature.species  # propia casilla
             return other.species
         if self.terrain.terrain_at(x, y) == ROCK:
             return "Rock"
         return ""
 
     # ------------------------------------------------------------------
-    # Acciones (lang/actions.py llama a esto)
+    # Acciones
     # ------------------------------------------------------------------
 
     def move(self, creature, dx, dy, speed):
@@ -265,36 +276,53 @@ class World:
             creature.x, creature.y = nx, ny
 
     def _hurt(self, creature, dx, dy, damage, kind):
-        """Daña a quien haya en la casilla relativa; (0,0) es la propia."""
-        target = self.creature_at(creature.x + dx, creature.y + dy)
-        if target is None:
-            return  # Violinazo
-        target.health = target.health - damage
-        if target.health <= 0:
-            target.health = 0
-            self.kill(target, f"{kind} de {creature.species}")
+        """Daña a quien haya en la casilla relativa; (0,0) es el terreno bajo
+        la propia criatura, no la criatura misma."""
+        tx = creature.x + dx
+        ty = creature.y + dy
+        # Con (0,0) el objetivo es el terreno bajo la propia criatura.
+        if dx == 0 and dy == 0:
+            self._damage_terrain(creature, tx, ty, damage)
+            return
+        target = self.creature_at(tx, ty)
+        if target is not None:
+            target.health = target.health - damage
+            if target.health <= 0:
+                target.health = 0
+                self.kill(target, f"{kind} de {creature.species}")
+        else:
+            self._damage_terrain(creature, tx, ty, damage)
+
+    def _damage_terrain(self, creature, x, y, damage):
+        """Reduce la reserva de la casilla, sea terreno u objeto."""
+        if not self.terrain.in_bounds(x, y):
+            return
+        current = self.terrain.reserve_at(x, y)
+        self.terrain.set_reserve(x, y, max(0, current - damage))
 
     def attack(self, creature, dx, dy, damage):
         self._hurt(creature, dx, dy, damage, "ataque")
 
     def consume(self, creature, dx, dy, damage, heal):
-        """Como attack y además el atacante gana `heal` de vida (clamp)."""
+        """Consume attack y además el atacante gana "heal" de vida."""
         self._hurt(creature, dx, dy, damage, "consume")
         if not creature.alive:
             return
-        creature.health = max(0, min(creature.max_health, creature.health + heal))
-        if creature.health == 0:
-            self.kill(creature, "consume con cura no positiva")
+        creature.health = max(0, creature.health + heal)
 
     def reproduce(self, creature, dx, dy, health):
-        """Cría en la casilla adyacente si está libre; sin coste al padre."""
+        """Nace en la casilla adyacente si está libre, la madre debe tener
+        más de `health` puntos de vida y pierde esa cantidad."""
         nx, ny = creature.x + dx, creature.y + dy
         if not self.terrain.is_walkable(nx, ny):
             return
         if self.creature_at(nx, ny) is not None:
             return
+        if creature.health <= health:
+            return  # aborto natural: la madre no tiene suficiente vida
+        creature.health = creature.health - health
         child = self.add_creature(creature.species_def, nx, ny)
-        child.health = max(1, min(creature.max_health, health))
+        child.health = health
         self.log.append(("nacimiento", self.tick, child.species, (nx, ny)))
 
     def roar(self, creature, value):
