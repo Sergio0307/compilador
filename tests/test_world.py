@@ -69,8 +69,8 @@ def test_attack():
     otro = w.add_creature(compilar(), 5, 7)
     w.attack(otro, 1, 0, 5)                          # golpe al aire
     assert otro.health == 10
-    w.attack(a, 0, 0, 3)                             # (0,0) = su casilla
-    assert a.health == 7, a.health
+    w.attack(a, 0, 0, 3)                             # (0,0) = daña el terreno bajo la criatura, no a la criatura
+    assert a.health == 10, a.health                  # la propia criatura no se daña a sí misma
     print("  OK, daña, mata, falla al aire y (0,0) es la casilla propia")
     print("=== attack OK ===\n")
 
@@ -84,33 +84,34 @@ def test_consume():
     a.health = 7
     w.consume(a, 1, 0, 4, 99)
     assert b.health == 6, b.health
-    assert a.health == 10, a.health                  # clamp a max_health
+    assert a.health == 106, a.health                  # sin tope: 7 + 99
     a.health = 7
     w.consume(a, 0, 1, 5, 1)                         # golpe al aire: solo cura
     assert a.health == 8, a.health
-    print("  OK, daña al objetivo y cura con clamp")
+    print("  OK, daña al objetivo y cura sin tope")
     print("=== consume OK ===\n")
 
 
 def test_reproduce():
-    """reproduce: cría con health clamp, misma especie y Program compartido."""
+    """reproduce: la madre debe tener más vida que `health`, la pierde y la cría nace con `health`."""
     print("=== reproduce ===")
     w = World(10, 10)
-    padre = w.add_creature(compilar(), 5, 5)
-    w.reproduce(padre, 1, 0, 99)
+    padre = w.add_creature(compilar(), 5, 5)  # health 10
+    w.reproduce(padre, 1, 0, 5)               # 10 > 5: nace, padre baja a 5
     assert len(w.creatures) == 2, len(w.creatures)
     hijo = w.creature_at(6, 5)
     assert hijo is not None and hijo is not padre
-    assert hijo.health == 10                          # clamp a max_health
+    assert hijo.health == 5                   # nace con health, sin tope
     assert hijo.age == 0
     assert hijo.execution is not padre.execution
     assert hijo.execution.program is padre.execution.program  # mismo .ins
-    w.reproduce(padre, 1, 0, 5)                       # casilla ocupada
+    assert padre.health == 5                  # la madre perdió 5
+    w.reproduce(padre, 1, 0, 5)               # 5 <= 5: aborto natural (casilla ocupada también)
     assert len(w.creatures) == 2, len(w.creatures)
     w.terrain.add_rock(5, 6)
-    w.reproduce(padre, 0, 1, 5)                       # casilla de roca
+    w.reproduce(padre, 0, 1, 5)               # casilla de roca
     assert len(w.creatures) == 2, len(w.creatures)
-    print("  OK, nace con clamp y no nace en casilla ocupada o roca")
+    print("  OK, nace con health, madre pierde vida, no nace en ocupada o roca")
     print("=== reproduce OK ===\n")
 
 
@@ -246,7 +247,8 @@ def test_see_nombre():
     assert w.see(a, 7, 5) == CONSTANTS["ENEMY"]
     assert w.see(a, 6, 7) == CONSTANTS["OBJECT"]   # Chebyshev 2 <= 3
     assert w.see(a, 5, 6) == CONSTANTS["GROUND"]
-    assert w.see(a, 5, 5) == CONSTANTS["GROUND"]   # la casilla propia: suelo
+    assert w.see(a, 5, 5) == CONSTANTS["ALLY"]    # la casilla propia: ALLY
+    assert w.name_at(a, 5, 5) == "Uruk"           # nombre de la propia especie
     assert w.name_at(a, 7, 5) == "Orc"
     assert w.name_at(a, 6, 7) == "Rock"
     assert w.name_at(a, 5, 6) == ""
@@ -260,24 +262,25 @@ def test_see_nombre():
 
 
 def test_roar():
-    """Roar lo oyen quienes están en el radio; caduca a los 3 ticks."""
+    """Roar lo oyen quienes están en el radio, solo el tick siguiente (tick anterior)."""
     print("=== roar ===")
     w = World(10, 10)
     a = w.add_creature(compilar(vision=3), 5, 5)
     oido = w.add_creature(compilar(), 7, 5)        # dist 2: oye
     lejos = w.add_creature(compilar(), 9, 9)       # dist 4: no oye
-    w.roar(a, 7)
+    w.roar(a, 7)                                   # rugido en tick 0
+    w.tick += 1                                    # ahora en tick 1: el rugido es del tick anterior
     w.update_perceptions(oido)
     assert w.perception(oido, "roars_near") == 1
     assert w.perception(oido, "last_roar") == 7
     w.update_perceptions(lejos)
     assert w.perception(lejos, "roars_near") == 0
     assert w.perception(lejos, "last_roar") == ""
-    for _ in range(3):                             # 3 ticks: caduca
-        w.run_round()
+    # al pasar a tick 2, el rugido de tick 0 ya no es del "tick anterior"
+    w.run_round()                                  # tick 1 -> 2, rugido caduca
     w.update_perceptions(oido)
     assert w.perception(oido, "roars_near") == 0
-    print("  OK, oído en el radio, no fuera, caduca a los 3 ticks")
+    print("  OK, oído en el radio el tick siguiente, no fuera, caduca al siguiente")
     print("=== roar OK ===\n")
 
 
