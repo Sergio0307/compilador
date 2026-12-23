@@ -78,23 +78,33 @@ especies válidas. Sale con código 1 si no queda ninguna especie válida.
 python -m ui
 # o, si está instalado:
 instinct-ui
-# opcional: directorio base de recursos y semilla
+# opcionales: directorio base de recursos, semilla y arranque en pantalla completa
 python -m ui --dir . --seed 42
+python -m ui --fullscreen
 ```
+
+La interfaz es una ventana redimensionable con estética de cuaderno de campo
+(paleta bosque/pergamino/ámbar, tipografía serif para títulos, sans para controles
+y mono para datos). Se adapta a ventana, resize y pantalla completa.
 
 Controles:
 
-- **Preparación**: elegir mapa y especie con `<`/`>`, alternar modo Colocar/Quitar.
-  Clic izquierdo coloca/retira (según modo); clic derecho retira. No se puede colocar
-  fuera del mapa, sobre objetos ni sobre otra criatura. Botón **Play** inicia la
-  simulación y bloquea la edición.
-- **Juego**: **Pausa/Reanudar**, **Paso** (avanza 1 tick y pausa), velocidades
+- **Preparación**: elige mapa y especie con `‹`/`›`, alterna **Colocar/Quitar**.
+  Clic izquierdo aplica el modo; clic derecho retira. No se puede colocar fuera del
+  mapa, sobre objetos ni sobre otra criatura. **Play** inicia la simulación y bloquea
+  la edición.
+- **Juego**: **Pausa/Reanudar**, **Paso** (1 tick y pausa), velocidades
   **2 / 10 / 30 tps**, **Reiniciar** vuelve a preparación con mundo nuevo.
-- Teclas: `Espacio` play/pausa, `S` paso, `R` reiniciar, `Esc` salir.
-- Clic en una criatura durante el juego la muestra en el **Inspector** (variables,
-  posición, vida/edad, pc).
+- **Pantalla completa**: botón en la cabecera, `F11`, o `python -m ui --fullscreen`.
+  `Esc` sale de pantalla completa (si está activa) o cierra la app.
+- Teclas: `Espacio` play/pausa, `S` paso, `R` reiniciar, `M` siguiente mapa en
+  preparación, `1`/`2`/`3` velocidades 2/10/30 tps, `F11` pantalla completa.
+- Clic en una criatura durante el juego la muestra en la **Ficha de criatura**
+  (especie, facción, vida sin tope máximo, edad, posición, visión, pc y variables).
 - El **Registro** muestra errores de carga con línea, `say`, `roar`, nacimientos y
   muertes/ictus. Los rugidos también aparecen como burbuja sobre la casilla.
+- La cabecera muestra fase, tick y criaturas vivas; el pie del mapa recuerda los
+  atajos y la coordenada bajo el cursor aparece junto al tamaño del mapa.
 
 ---
 
@@ -157,8 +167,9 @@ turno. Máximo 100 instrucciones por turno.
   `0 <= x < 10` evalúa cada operando una vez).
 - Lógica: `and`, `or`, `not` (cortocircuito; devuelven 0/1; falso = `0` y `""`).
 
-Precedencia (Python-style): paréntesis/llamadas → `-` unario → `* / %` → `+ -` →
-comparaciones → `not` → `and` → `or`. Todos los operadores salvo lógicos exigen mismo
+Precedencia (spec 2.5): paréntesis/llamadas → `-` unario y `not` → `* / %` →
+`+ -` → comparaciones → `and` → `or` (así `not a < b` se parsea como `(not a) < b`).
+Todos los operadores salvo lógicos exigen mismo
 tipo; texto solo admite `==`/`!=`; aritmética/orden solo números. Un error de tipo en
 tiempo de ejecución mata a la criatura con un **ictus** registrado con archivo/línea.
 
@@ -263,7 +274,7 @@ base `Grass ('.', 100, 2)` y `Rock ('#', 100)`.
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest -q          # 144 tests (configurado con testpaths=["tests"])
+.venv/bin/python -m pytest -q          # 155 tests (configurado con testpaths=["tests"])
 .venv/bin/python -m pytest tests/ -v   # detallado
 ```
 
@@ -296,11 +307,12 @@ compilador/
 ├── loaders/                # .te / .ob / .map con errores por línea
 ├── cli/main.py             # CLI (`python -m cli.main` / `instinct`)
 ├── ui/                     # aplicación Pygame
-│   ├── app.py              # ResourceBundle, GameController, GameApp, run()
-│   ├── renderer.py         # dibujo de mundo, criaturas, rugidos, hit-testing
+│   ├── app.py              # ResourceBundle, GameController, GameApp, fullscreen/layout
+│   ├── theme.py            # paleta, tipografías, layout responsive y helpers
+│   ├── renderer.py         # placa de mapa, criaturas, rugidos, hit-testing
 │   ├── console.py          # registro de carga + eventos del mundo
-│   ├── editor.py           # botones/paneles de controles y preparación
-│   ├── inspector.py        # inspector de criatura seleccionada
+│   ├── editor.py           # botones con iconos y estados
+│   ├── inspector.py        # ficha de criatura seleccionada
 │   ├── __init__.py         # main() / entrada
 │   └── __main__.py         # python -m ui
 ├── terrains/, objects/, maps/, creatures/   # recursos base/ejemplos
