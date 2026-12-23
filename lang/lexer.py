@@ -36,11 +36,20 @@ SYMBOLS_2 = {
 }
 
 
+def _is_ident_start(ch):
+    return ("a" <= ch <= "z") or ("A" <= ch <= "Z") or ch == "_"
+
+
+def _is_ident_continue(ch):
+    return _is_ident_start(ch) or ("0" <= ch <= "9")
+
+
 class Lexer:
     def __init__(self, source: str, filename: str = "<input>"):
         if not isinstance(source, str):
             raise TypeError(f"source debe ser str, no {type(source).__name__}")
-        self.src      = source
+        # Tolerar BOM UTF-8 al inicio de archivos editados en Windows
+        self.src      = source[1:] if source.startswith("\ufeff") else source
         self.filename = filename
         self.pos      = 0
         self.line     = 1
@@ -102,8 +111,8 @@ class Lexer:
                 self.read_number()
                 continue
 
-            # Identificador / palabra reservada
-            if ch.isalpha() or ch == "_":
+            # Identificador / palabra reservada (ASCII: letras, dígitos, _)
+            if _is_ident_start(ch):
                 self.read_ident()
                 continue
 
@@ -169,7 +178,7 @@ class Lexer:
     def read_ident(self):
         line, col = self.line, self.col
         start = self.pos
-        while not self.at_end() and (self.peek().isalnum() or self.peek() == "_"):
+        while not self.at_end() and _is_ident_continue(self.peek()):
             self.advance()
         text = self.src[start:self.pos]
         ttype = KEYWORDS.get(text, TokenType.IDENT)

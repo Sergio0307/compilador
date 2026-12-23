@@ -4,7 +4,7 @@ from lang.tokens import Token, TokenType
 from lang.ast_nodes import (
     SpeciesDef, Block,
     Label, IfGoto, Goto, Call, Assign,
-    Number, String, Identifier, BinaryOp, UnaryOp,
+    Number, String, Identifier, BinaryOp, UnaryOp, ChainedComparison,
 )
 from lang.errors import ParseError
 
@@ -20,6 +20,8 @@ class Parser:
         self.tokens   = tokens
         self.pos      = 0
         self.filename = filename
+        self._header_kinds = []
+        self._creature_col = 0
 
         # Despacho de líneas del cuerpo: tipo de línea -> método que la parsea
         self._handlers = {
@@ -93,7 +95,8 @@ class Parser:
     def parse_header_value(self):
         """Un valor de cabecera: nombre (IDENT o STRING) o número,
            con '-' opcional delante. Solo valida la FORMA: rangos,
-           tipos y claves obligatorias son de la fase de semántica."""
+           tipos y claves obligatorias son de la fase de semántica.
+           Devuelve (valor_crudo, tipo), con tipo en {"number", "name", "string"}."""
         neg = self.match(TokenType.MINUS)
         tok = self.peek()
         if tok.type not in (TokenType.IDENT, TokenType.NUMBER, TokenType.STRING):
@@ -110,7 +113,13 @@ class Parser:
                 line=tok.line, col=tok.col, filename=self.filename,
                 code="E_PAR_003",
             )
-        return ("-" if neg else "") + tok.value
+        if tok.type == TokenType.NUMBER:
+            kind = "number"
+        elif tok.type == TokenType.STRING:
+            kind = "string"
+        else:
+            kind = "name"
+        return ("-" if neg else "") + tok.value, kind
 
     def parse_header(self):
         """Cabecera: todo lo que aparece antes de la etiqueta 'start:'.
@@ -118,6 +127,8 @@ class Parser:
            No valida las cinco claves obligatorias ni los rangos (fase 3).
            Deja el cursor apuntando a 'start:'."""
         entries = []
+        self._header_kinds = []
+        self._creature_col = 0
         while True:
             self.skip_newlines()
 
@@ -160,9 +171,13 @@ class Parser:
                     code="E_PAR_007",
                 )
 
+            if not entries and key.value == "creature":
+                self._creature_col = key.col
+
             self.advance()
-            value = self.parse_header_value()
+            value, kind = self.parse_header_value()
             entries.append((key.value, value, key.line))
+            self._header_kinds.append(kind)
 
             # Tras el valor solo puede venir fin de línea
             fin = self.peek()
@@ -210,6 +225,8 @@ class Parser:
 
         while not self.check(TokenType.EOF):
             self.skip_newlines()
+            if self.check(TokenType.EOF):
+                break
             node = self.parse_statement()
 
             if isinstance(node, Label):
@@ -250,8 +267,9 @@ class Parser:
             lifespan=self._header_int(entries, "lifespan"),
             blocks=blocks,
             header=entries,
+            header_kinds=list(self._header_kinds),
             line=line,
-            col=0,
+            col=self._creature_col,
             filename=self.filename,
         )
 
@@ -465,19 +483,24 @@ class Parser:
 
     def parse_comparison(self):
         """Comparaciones asociativas por la izquierda; encadenadas estilo Python:
-           a < b < c  ->  (a < b) and (b < c)"""
-        left = self.parse_term()
+           a < b < c  ->  ChainedComparison (evalúa cada operando una sola vez)."""
+        first = self.parse_term()
         if self.peek().type not in COMPARISON_TYPES:
-            return left
-        result = None
+            return first
+        operands = [first]
+        operators = []
         while self.peek().type in COMPARISON_TYPES:
             op = self.advance()
             right = self.parse_term()
-            cmp = BinaryOp(op.value, left, right, line=op.line, col=op.col)
-            result = cmp if result is None else \
-                BinaryOp("and", result, cmp, line=op.line, col=op.col)
-            left = right
-        return result
+            operators.append((op.value, op.line, op.col))
+            operands.append(right)
+        if len(operators) == 1:
+            symbol, line, col = operators[0]
+            return BinaryOp(symbol, operands[0], operands[1], line=line, col=col)
+        first_symbol, first_line, first_col = operators[0]
+        return ChainedComparison(
+            operands, operators, line=first_line, col=first_col
+        )
 
     def parse_term(self):
         left = self.parse_factor()

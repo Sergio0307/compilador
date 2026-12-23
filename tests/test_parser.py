@@ -219,11 +219,11 @@ def test_precedence():
          "UnaryOp(op='not', operand=BinaryOp(op='<', "
          "left=Identifier(name='health', line=1, col=5), "
          "right=Number(value=20, line=1, col=14), line=1, col=12), line=1, col=1)"),
-        # comparacion encadenada estilo Python: a <= x < b  ->  (a <= x) and (x < b)
+        # comparacion encadenada estilo Python: a <= x < b  ->  ChainedComparison
         ("0 <= x < 10",
-         "BinaryOp(op='and', left=BinaryOp(op='<=', left=Number(value=0, line=1, col=1), "
-         "right=Identifier(name='x', line=1, col=6), line=1, col=3), right=BinaryOp(op='<', "
-         "left=Identifier(name='x', line=1, col=6), right=Number(value=10, line=1, col=10), line=1, col=8), line=1, col=8)"),
+         "ChainedComparison(operands=[Number(value=0, line=1, col=1), "
+         "Identifier(name='x', line=1, col=6), Number(value=10, line=1, col=10)], "
+         "operators=[('<=', 1, 3), ('<', 1, 8)], line=1, col=3)"),
         # expresion del ejemplo del propio parser
         ("random % 3 - 1",
          "BinaryOp(op='-', left=BinaryOp(op='%', left=Identifier(name='random', line=1, col=1), "
@@ -526,6 +526,17 @@ goto start
         print("  OK, duplicada consecutiva:", e)
 
     print("=== parse_species OK ===\n")
+
+
+def test_trailing_blank_and_comment_lines():
+    """Líneas en blanco o comentarios al final del cuerpo no rompen el parseo."""
+    base = ("creature C\nfaction f\nhealth 1\nvision 1\nlifespan 1\n"
+            "start:\nwait(1)\n")
+    for suffix in ("\n", "\n\n\n", "# comentario final\n", "\n# comentario\n\n"):
+        sp = Parser(Lexer(base + suffix, "c.ins").tokenize(), "c.ins").parse_species()
+        assert set(sp.blocks) == {"start"}
+        assert len(sp.blocks["start"].instructions) == 1
+        assert sp.col == 1  # columna de 'creature'
 
 
 def main():

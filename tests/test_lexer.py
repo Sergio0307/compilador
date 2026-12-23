@@ -79,6 +79,14 @@ def test_lexer_multiline_string_error():
     assert exc.value.line == 1
 
 
+def test_lexer_identifiers_are_ascii_and_bom_is_tolerated():
+    """Identificadores ASCII; BOM inicial no rompe; letras Unicode no son ident."""
+    tokens = Lexer("\ufeffcreature X\n", "test.ins").tokenize()
+    assert tokens[0].type == TokenType.IDENT and tokens[0].value == "creature"
+    with pytest.raises(LexError):
+        Lexer("x\u00f1\n", "test.ins").tokenize()
+
+
 def test_lexer_reserved_words():
     """if, goto, and, or, not son tokens dedicados."""
     src = "if goto and or not\n"

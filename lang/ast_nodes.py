@@ -1,4 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from lang.values import is_truthy
 
 @dataclass
 class SpeciesDef:
@@ -13,6 +15,7 @@ class SpeciesDef:
     line: int = 0               # línea donde aparece 'creature'
     col: int = 0                # columna donde aparece 'creature'
     filename: str = ""          # nombre del archivo fuente
+    header_kinds: list = field(default_factory=list)  # ["name", "number", ...] por entrada
 
 
 @dataclass
@@ -129,7 +132,15 @@ class BinaryOp:
     col: int = 0                # columna del operador
 
     def evaluate(self, ctx):
-        """Evalúa ambos lados y aplica el operador (reglas en values.py)."""
+        """Evalúa con cortocircuito para and/or; el resto vía ctx.binary."""
+        if self.op == "and":
+            if not is_truthy(self.left.evaluate(ctx)):
+                return 0
+            return 1 if is_truthy(self.right.evaluate(ctx)) else 0
+        if self.op == "or":
+            if is_truthy(self.left.evaluate(ctx)):
+                return 1
+            return 1 if is_truthy(self.right.evaluate(ctx)) else 0
         return ctx.binary(
             self.op,
             self.left.evaluate(ctx),
@@ -137,6 +148,24 @@ class BinaryOp:
             self.line,
             self.col,
         )
+
+
+@dataclass
+class ChainedComparison:
+    """a < b < c: evalúa cada operando una sola vez y corta al primer falso."""
+    operands: list              # [expr, expr, ...]
+    operators: list             # [(simbolo, linea, col), ...]
+    line: int = 0
+    col: int = 0
+
+    def evaluate(self, ctx):
+        left = self.operands[0].evaluate(ctx)
+        for (symbol, line, col), right_node in zip(self.operators, self.operands[1:]):
+            right = right_node.evaluate(ctx)
+            if not ctx.binary(symbol, left, right, line, col):
+                return 0
+            left = right
+        return 1
 
 
 @dataclass

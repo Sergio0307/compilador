@@ -126,6 +126,15 @@ def test_quoted_string():
     print("=== valor entre comillas OK ===\n")
 
 
+def test_quoted_number_rejected_for_numeric_header():
+    """Un número entre comillas no es un literal entero válido en la cabecera."""
+    header = ['creature X', "faction f", 'health "10"', "vision 1", "lifespan 50"]
+    errors = analyze_source(build(header))
+    assert len(errors) == 1, errors
+    assert "número" in str(errors[0]) and "health" in str(errors[0])
+    print("  OK, rechazado:", errors[0])
+
+
 def test_via_compiler():
     """compile_species lanza SemanticErrors con TODOS los fallos juntos."""
     print("=== vía compile_species ===")
@@ -377,6 +386,7 @@ def main():
     test_creature_name()
     test_number_expected()
     test_quoted_string()
+    test_quoted_number_rejected_for_numeric_header()
     test_via_compiler()
     test_valid_goto()
     test_nonexistent_goto()

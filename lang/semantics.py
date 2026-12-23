@@ -7,7 +7,9 @@ el AST y acumulamos TODOS los errores en una lista, para reportarlos juntos.
 
 from lang.errors import SemanticError
 from lang.catalog import HEADER_KEYS, CONSTANTS, READONLY, ACTIONS, FUNCTIONS
-from lang.ast_nodes import Assign, Call, IfGoto, BinaryOp, UnaryOp
+from lang.ast_nodes import (
+    Assign, Call, IfGoto, BinaryOp, UnaryOp, ChainedComparison,
+)
 
 
 class SemanticAnalyzer:
@@ -52,15 +54,20 @@ class SemanticAnalyzer:
     def _check_header(self, species):
         """Valida las cinco claves obligatorias, duplicadas, desconocidas,
         tipo (nombre/número) y rango. Acumula todos los fallos."""
-        seen = {}   # clave -> (valor, línea)
-        for key, value, line in species.header:
+        raw = species.header
+        kinds = list(getattr(species, "header_kinds", []) or [])
+        if len(kinds) != len(raw):
+            kinds = ["number" if self._is_number(v) else "name" for _, v, _ in raw]
+
+        seen = {}   # clave -> (valor, línea, tipo)
+        for (key, value, line), kind in zip(raw, kinds):
             if key not in HEADER_KEYS:
                 self.error(f"clave de cabecera desconocida '{key}'", line=line, code="E_SEM_003")
                 continue
             if key in seen:
                 self.error(f"clave de cabecera duplicada '{key}'", line=line, code="E_SEM_002")
                 continue
-            seen[key] = (value, line)
+            seen[key] = (value, line, kind)
 
         # Faltantes: rechazo (decisión A). Sin línea propia, se reportan
         # en la línea de 'creature' (primera línea de la cabecera).
@@ -69,13 +76,15 @@ class SemanticAnalyzer:
                 self.error(f"falta la clave obligatoria '{key}'", line=species.line, code="E_SEM_001")
 
         # Tipo y rango de cada clave presente
-        for key, (value, line) in seen.items():
+        for key, (value, line, kind) in seen.items():
             spec = HEADER_KEYS[key]
             if spec["kind"] == "name":
-                if self._is_number(value):
+                if kind == "number" or self._is_number(value):
                     self.error(f"'{key}' debe ser un nombre, no un número", line=line, code="E_SEM_004")
+                elif value == "":
+                    self.error(f"'{key}' no puede estar vacío", line=line, code="E_SEM_004")
             else:   # "int"
-                if not self._is_number(value):
+                if kind != "number" or not self._is_number(value):
                     self.error(f"'{key}' debe ser un número entero", line=line, code="E_SEM_004")
                 elif int(value) < spec["min"]:
                     self.error(
@@ -159,6 +168,9 @@ class SemanticAnalyzer:
         elif isinstance(node, BinaryOp):
             self._check_expr(node.left)
             self._check_expr(node.right)
+        elif isinstance(node, ChainedComparison):
+            for operand in node.operands:
+                self._check_expr(operand)
         elif isinstance(node, UnaryOp):
             self._check_expr(node.operand)
 
