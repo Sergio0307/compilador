@@ -31,6 +31,8 @@ class ObjectLoader:
     Valida que el char no colisione con char de terrenos ya cargados.
     """
 
+    KNOWN_KEYS = ("object", "char", "resource_max")
+
     def __init__(self, directory="objects", terrain_chars=None):
         self.directory = directory
         self.objects = {}  # char -> ObjectDef
@@ -64,8 +66,8 @@ class ObjectLoader:
         """Carga un único archivo .ob.
 
         Parsea las claves object/char/resource_max, valida campos
-        obligatorios y unicidad de char (frente a terrenos y objetos),
-        y acumula errores sin detenerse.
+        obligatorios, unicidad de char/nombre y valores no negativos, y
+        acumula errores sin detenerse.
         """
         try:
             with open(path, encoding="utf-8") as fh:
@@ -74,11 +76,15 @@ class ObjectLoader:
             self.errors.append(f"{path}: no se pudo leer el archivo: {exc}")
             return
 
+        start_errors = len(self.errors)
         name = None
+        name_line = None
         char = None
+        char_line = None
         resource_max = None
-        lineno = 0
+        seen_keys = {}
 
+        lineno = 0
         for raw in lines:
             lineno += 1
             line = raw.strip()
@@ -91,51 +97,84 @@ class ObjectLoader:
                 continue
 
             key, value = parts[0], parts[1].strip()
+            if key in seen_keys:
+                self.errors.append(
+                    f"{path}:{lineno}: clave duplicada '{key}' "
+                    f"(ya definida en línea {seen_keys[key]})"
+                )
+                continue
+            seen_keys[key] = lineno
 
             if key == "object":
                 name = value
+                name_line = lineno
             elif key == "char":
-                char = value
+                if len(value) != 1 or value.isspace():
+                    self.errors.append(
+                        f"{path}:{lineno}: char debe ser un único carácter "
+                        f"no vacío: {value!r}"
+                    )
+                else:
+                    char = value
+                    char_line = lineno
             elif key == "resource_max":
                 try:
-                    resource_max = int(value)
+                    parsed = int(value)
                 except ValueError:
                     self.errors.append(
                         f"{path}:{lineno}: resource_max debe ser un entero: {value!r}"
                     )
+                else:
+                    if parsed < 0:
+                        self.errors.append(
+                            f"{path}:{lineno}: resource_max no puede ser negativo: {parsed}"
+                        )
+                    else:
+                        resource_max = parsed
             else:
                 self.errors.append(
                     f"{path}:{lineno}: clave de objeto desconocida: {key}"
                 )
 
         # Validar campos obligatorios
+        missing_line = lineno or 1
         if name is None:
-            self.errors.append(f"{path}: falta 'object <nombre>'")
-        if char is None:
-            self.errors.append(f"{path}: falta 'char <c>'")
-        if resource_max is None:
-            self.errors.append(f"{path}: falta 'resource_max <n>'")
+            self.errors.append(f"{path}:{missing_line}: falta 'object <nombre>'")
+        if char is None and "char" not in seen_keys:
+            self.errors.append(f"{path}:{missing_line}: falta 'char <c>'")
+        if resource_max is None and "resource_max" not in seen_keys:
+            self.errors.append(f"{path}:{missing_line}: falta 'resource_max <n>'")
 
-        # Si todo está bien, registrar el objeto (si el char no está duplicado)
-        if name and char and resource_max is not None:
-            # Char usado por un terreno ya cargado
-            if char in self.terrain_chars:
-                prev = self.terrain_chars[char]
-                self.errors.append(
-                    f"{path}: char duplicado '{char}' "
-                    f"(ya declarado en terreno '{prev.name}')"
-                )
-                return
-            # Char usado por otro objeto ya cargado
-            if char in self.objects:
-                prev = self.objects[char]
-                self.errors.append(
-                    f"{path}: char duplicado '{char}' "
-                    f"(ya declarado en objeto '{prev.name}')"
-                )
-                return
-            self.objects[char] = ObjectDef(
-                name=name,
-                char=char,
-                resource_max=resource_max,
+        # Si todo está bien, registrar el objeto
+        if len(self.errors) != start_errors:
+            return
+        if not name or not char or resource_max is None:
+            return
+
+        if char in self.terrain_chars:
+            prev = self.terrain_chars[char]
+            self.errors.append(
+                f"{path}:{char_line or missing_line}: char duplicado '{char}' "
+                f"(ya declarado en terreno '{prev.name}')"
             )
+            return
+        if char in self.objects:
+            prev = self.objects[char]
+            self.errors.append(
+                f"{path}:{char_line or missing_line}: char duplicado '{char}' "
+                f"(ya declarado en objeto '{prev.name}')"
+            )
+            return
+        for prev in self.objects.values():
+            if prev.name == name:
+                self.errors.append(
+                    f"{path}:{name_line or missing_line}: nombre de objeto "
+                    f"duplicado '{name}'"
+                )
+                return
+
+        self.objects[char] = ObjectDef(
+            name=name,
+            char=char,
+            resource_max=resource_max,
+        )

@@ -31,6 +31,8 @@ class TerrainDef:
 class TerrainLoader:
     """Carga definiciones de terreno desde un directorio de archivos .te."""
 
+    KNOWN_KEYS = ("terrain", "char", "resource_max", "regen")
+
     def __init__(self, directory="terrains"):
         self.directory = directory
         self.terrains = {}  # char -> TerrainDef
@@ -65,7 +67,8 @@ class TerrainLoader:
         """Carga un único archivo .te.
 
         Parsea las claves terrain/char/resource_max/regen, valida campos
-        obligatorios y unicidad de char, y acumula errores sin detenerse.
+        obligatorios, unicidad de char/nombre y valores no negativos, y
+        acumula errores sin detenerse.
         """
         try:
             with open(path, encoding="utf-8") as fh:
@@ -74,12 +77,16 @@ class TerrainLoader:
             self.errors.append(f"{path}: no se pudo leer el archivo: {exc}")
             return
 
+        start_errors = len(self.errors)
         name = None
+        name_line = None
         char = None
+        char_line = None
         resource_max = None
         regen = None
-        lineno = 0
+        seen_keys = {}
 
+        lineno = 0
         for raw in lines:
             lineno += 1
             line = raw.strip()
@@ -92,52 +99,94 @@ class TerrainLoader:
                 continue
 
             key, value = parts[0], parts[1].strip()
+            if key in seen_keys:
+                self.errors.append(
+                    f"{path}:{lineno}: clave duplicada '{key}' "
+                    f"(ya definida en línea {seen_keys[key]})"
+                )
+                continue
+            seen_keys[key] = lineno
 
             if key == "terrain":
                 name = value
+                name_line = lineno
             elif key == "char":
-                char = value
+                if len(value) != 1 or value.isspace():
+                    self.errors.append(
+                        f"{path}:{lineno}: char debe ser un único carácter "
+                        f"no vacío: {value!r}"
+                    )
+                else:
+                    char = value
+                    char_line = lineno
             elif key == "resource_max":
                 try:
-                    resource_max = int(value)
+                    parsed = int(value)
                 except ValueError:
                     self.errors.append(
                         f"{path}:{lineno}: resource_max debe ser un entero: {value!r}"
                     )
+                else:
+                    if parsed < 0:
+                        self.errors.append(
+                            f"{path}:{lineno}: resource_max no puede ser negativo: {parsed}"
+                        )
+                    else:
+                        resource_max = parsed
             elif key == "regen":
                 try:
-                    regen = int(value)
+                    parsed = int(value)
                 except ValueError:
                     self.errors.append(
                         f"{path}:{lineno}: regen debe ser un entero: {value!r}"
                     )
+                else:
+                    if parsed < 0:
+                        self.errors.append(
+                            f"{path}:{lineno}: regen no puede ser negativo: {parsed}"
+                        )
+                    else:
+                        regen = parsed
             else:
                 self.errors.append(
                     f"{path}:{lineno}: clave de terreno desconocida: {key}"
                 )
 
-        # Validar campos obligatorios
+        # Validar campos obligatorios (con línea de referencia)
+        missing_line = lineno or 1
         if name is None:
-            self.errors.append(f"{path}: falta 'terrain <nombre>'")
-        if char is None:
-            self.errors.append(f"{path}: falta 'char <c>'")
-        if resource_max is None:
-            self.errors.append(f"{path}: falta 'resource_max <n>'")
-        if regen is None:
-            self.errors.append(f"{path}: falta 'regen <n>'")
+            self.errors.append(f"{path}:{missing_line}: falta 'terrain <nombre>'")
+        if char is None and "char" not in seen_keys:
+            self.errors.append(f"{path}:{missing_line}: falta 'char <c>'")
+        if resource_max is None and "resource_max" not in seen_keys:
+            self.errors.append(f"{path}:{missing_line}: falta 'resource_max <n>'")
+        if regen is None and "regen" not in seen_keys:
+            self.errors.append(f"{path}:{missing_line}: falta 'regen <n>'")
 
-        # Si todo está bien, registrar el terreno (si el char no está duplicado)
-        if name and char and resource_max is not None and regen is not None:
-            if char in self.terrains:
-                prev = self.terrains[char]
+        # Si todo está bien, registrar el terreno
+        if len(self.errors) != start_errors:
+            return
+        if not name or not char or resource_max is None or regen is None:
+            return
+
+        if char in self.terrains:
+            prev = self.terrains[char]
+            self.errors.append(
+                f"{path}:{char_line or missing_line}: char duplicado '{char}' "
+                f"(ya declarado en terreno '{prev.name}')"
+            )
+            return
+        for prev in self.terrains.values():
+            if prev.name == name:
                 self.errors.append(
-                    f"{path}: char duplicado '{char}' "
-                    f"(ya declarado en terreno '{prev.name}')"
+                    f"{path}:{name_line or missing_line}: nombre de terreno "
+                    f"duplicado '{name}'"
                 )
-            else:
-                self.terrains[char] = TerrainDef(
-                    name=name,
-                    char=char,
-                    resource_max=resource_max,
-                    regen=regen,
-                )
+                return
+
+        self.terrains[char] = TerrainDef(
+            name=name,
+            char=char,
+            resource_max=resource_max,
+            regen=regen,
+        )

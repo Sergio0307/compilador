@@ -222,6 +222,121 @@ def test_map_loader_empty_file():
 # --------------------------------------------------------------------------
 
 
+# --------------------------------------------------------------------------
+# Validaciones adicionales y recursos base del repositorio
+# --------------------------------------------------------------------------
+
+
+def test_terrain_loader_rejects_bad_char_negative_and_duplicate_keys():
+    """char multichar, negativos y claves duplicadas se reportan con línea."""
+    with tempfile.TemporaryDirectory() as d:
+        write_file(
+            os.path.join(d, "bad.te"),
+            "terrain Bad\n"
+            "char ab\n"
+            "resource_max -5\n"
+            "regen 2\n"
+            "regen 3\n",
+        )
+        loader = TerrainLoader(d)
+        loader.load_all()
+        assert loader.terrains == {}
+        text = "\n".join(loader.errors)
+        assert "único carácter" in text
+        assert "negativo" in text
+        assert "duplicada" in text
+        assert all("bad.te:" in e for e in loader.errors)
+        assert all(any(ch.isdigit() for ch in e.split("bad.te:", 1)[1][:3]) for e in loader.errors)
+
+
+def test_terrain_loader_duplicate_name_rejected():
+    """Dos terrenos con el mismo nombre pero distinto char -> error."""
+    with tempfile.TemporaryDirectory() as d:
+        write_file(os.path.join(d, "a.te"), "terrain Grass\nchar .\nresource_max 10\nregen 1\n")
+        write_file(os.path.join(d, "b.te"), "terrain Grass\nchar g\nresource_max 10\nregen 1\n")
+        loader = TerrainLoader(d)
+        loader.load_all()
+        assert len(loader.terrains) == 1
+        assert any("nombre" in e and "duplicado" in e for e in loader.errors)
+
+
+def test_object_loader_rejects_bad_char_and_negative():
+    """Objeto con char multichar o resource_max negativo no se carga."""
+    with tempfile.TemporaryDirectory() as d:
+        write_file(os.path.join(d, "bad.ob"), "object Bad\nchar ##\nresource_max -1\n")
+        loader = ObjectLoader(d)
+        loader.load_all()
+        assert loader.objects == {}
+        text = "\n".join(loader.errors)
+        assert "único carácter" in text and "negativo" in text
+
+
+def test_map_loader_duplicate_name_and_multiple_errors():
+    """Mapa con nombre duplicado no pisa al primero; se acumulan errores con línea."""
+    with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as md:
+        write_file(os.path.join(td, "grass.te"), "terrain Grass\nchar .\nresource_max 10\nregen 1\n")
+        tloader = TerrainLoader(td)
+        tloader.load_all()
+        write_file(os.path.join(md, "a.map"), "Same\n..\n..\n")
+        write_file(os.path.join(md, "b.map"), "Same\n.X\n..\n")
+        mloader = MapLoader(md, terrain_chars=tloader.terrains)
+        mloader.load_all()
+        assert "Same" in mloader.maps
+        assert len(mloader.maps) == 1
+        assert any("char desconocido" in e and "X" in e for e in mloader.errors)
+        assert any("b.map:2" in e for e in mloader.errors)
+
+
+def test_map_loader_accumulates_uneven_row_and_char_errors():
+    """No se corta en la primera fila mala: reporta chars desconocidos también."""
+    with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as md:
+        write_file(os.path.join(td, "grass.te"), "terrain Grass\nchar .\nresource_max 10\nregen 1\n")
+        tloader = TerrainLoader(td)
+        tloader.load_all()
+        write_file(os.path.join(md, "bad.map"), "Bad\n...\n..X\n.")
+        mloader = MapLoader(md, terrain_chars=tloader.terrains)
+        mloader.load_all()
+        assert "Bad" not in mloader.maps
+        text = "\n".join(mloader.errors)
+        assert "fila con largo" in text and "char desconocido" in text
+
+
+def test_repository_base_resources_load():
+    """Los recursos base del repo cargan y los ejemplos .ins compilan."""
+    from lang.compiler import compile_species
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    tloader = TerrainLoader(os.path.join(root, "terrains"))
+    tloader.load_all()
+    assert tloader.errors == [], tloader.errors
+    assert "." in tloader.terrains and tloader.terrains["."].name == "Grass"
+    assert tloader.terrains["."].resource_max == 100
+    assert tloader.terrains["."].regen == 2
+
+    oloader = ObjectLoader(os.path.join(root, "objects"), terrain_chars=tloader.terrains)
+    oloader.load_all()
+    assert oloader.errors == [], oloader.errors
+    assert "#" in oloader.objects and oloader.objects["#"].name == "Rock"
+    assert oloader.objects["#"].resource_max == 100
+
+    mloader = MapLoader(
+        os.path.join(root, "maps"),
+        terrain_chars=tloader.terrains,
+        object_chars=oloader.objects,
+    )
+    mloader.load_all()
+    assert mloader.errors == [], mloader.errors
+    assert "valle" in mloader.maps or len(mloader.maps) >= 1
+
+    creatures_dir = os.path.join(root, "creatures")
+    files = sorted(f for f in os.listdir(creatures_dir) if f.endswith(".ins"))
+    assert files, "faltan criaturas de ejemplo"
+    for filename in files:
+        with open(os.path.join(creatures_dir, filename), encoding="utf-8") as fh:
+            sp = compile_species(fh.read(), filename)
+            assert sp.name
+
+
 def test_world_from_loaders_integration():
     """Construir un World a partir de los loaders."""
     from world.world import World

@@ -78,6 +78,8 @@ class MapLoader:
             self.errors.append(f"{path}: no se pudo leer el archivo: {exc}")
             return
 
+        start_errors = len(self.errors)
+
         # Quitar saltos de línea pero conservar el contenido de cada fila
         raw_lines = [line.rstrip("\n").rstrip("\r") for line in lines]
 
@@ -104,34 +106,40 @@ class MapLoader:
 
         # Validar que todas las filas tengan el mismo largo
         width = len(rows[0])
+        if width == 0:
+            self.errors.append(f"{path}:2: la primera fila del mapa está vacía")
+            return
+        rows_ok = True
         for i, row in enumerate(rows, start=2):  # línea 2 en adelante (1-indexed)
             if len(row) != width:
                 self.errors.append(
                     f"{path}:{i}: fila con largo {len(row)}, se esperaba {width}"
                 )
-                return  # no tiene sentido seguir validando chars si el largo falla
+                rows_ok = False
 
         # Validar cada carácter
-        lineno = 2  # primera fila de casillas está en la línea 2 del archivo
-        for row in rows:
+        for offset, row in enumerate(rows):
+            lineno = 2 + offset
             for col, ch in enumerate(row, start=1):
                 if ch not in self.terrain_chars and ch not in self.object_chars:
                     self.errors.append(
                         f"{path}:{lineno}:{col}: char desconocido {ch!r} "
                         f"(no declarado en ningún terreno u objeto)"
                     )
-            lineno += 1
 
-        # Si no hubo errores de chars, registrar el mapa
-        char_errors = [
-            e
-            for e in self.errors
-            if e.startswith(f"{path}:") and "char desconocido" in e
-        ]
-        if not char_errors:
-            self.maps[name] = MapDef(
-                name=name,
-                width=width,
-                height=len(rows),
-                rows=rows,
+        if len(self.errors) != start_errors or not rows_ok:
+            return
+
+        if name in self.maps:
+            self.errors.append(
+                f"{path}:1: nombre de mapa duplicado '{name}' "
+                f"(ya declarado en otro archivo)"
             )
+            return
+
+        self.maps[name] = MapDef(
+            name=name,
+            width=width,
+            height=len(rows),
+            rows=rows,
+        )
