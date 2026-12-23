@@ -1,70 +1,100 @@
 # Instinct — Simulador de Criaturas
 
-> Un compilador e intérprete para el lenguaje **Instinct (`.ins`)** + motor de simulación de criaturas en un mundo 2D.
+> Compilador e intérprete para el lenguaje **Instinct (`.ins`)** + motor de simulación
+> de criaturas en un mundo 2D + aplicación visual en **Pygame**.
 
 ---
 
 ## 📋 Descripción
 
-**Instinct** es un lenguaje de programación minimalista diseñado para definir el comportamiento de criaturas autónomas que viven en un mundo simulado. Cada criatura ejecuta su propio programa (archivo `.ins`) turno a turno, percibe su entorno, toma decisiones y actúa.
+**Instinct** es un lenguaje minimalista para definir el comportamiento de criaturas
+autónomas. Cada criatura ejecuta su programa (archivo `.ins`) turno a turno, percibe su
+entorno, toma decisiones y actúa.
 
 El proyecto incluye:
 
-- **Compilador** completo: léxico → sintáctico → semántico → intérprete
-- **Motor de simulación**: mundo 2D, criaturas, percepciones, acciones, combate, reproducción
-- **CLI** para ejecutar simulaciones desde terminal
+- **Compilador** completo: léxico → sintáctico → semántico → intérprete (100
+  instrucciones por turno, variables persistentes).
+- **Motor de simulación** independiente de la UI: mundo 2D, terreno/objetos con reserva,
+  criaturas, percepciones, 7 acciones básicas, combate, consumo, reproducción, vejez,
+  RNG con semilla.
+- **Cargadores** de recursos: `.te` (terrenos), `.ob` (objetos), `.map` (mapas),
+  `.ins` (criaturas), con reporte de errores por archivo/línea y carga resiliente.
+- **CLI** para ejecutar simulaciones desde terminal.
+- **Aplicación visual Pygame** en `ui/`: carga de recursos, mapas/especies, colocación y
+  retirada en preparación, play/pausa/paso/velocidades, reinicio, registro y inspector.
 
 ---
 
 ## 🚀 Instalación
 
+Requisitos: Python 3.10+ y Pygame (`pygame>=2.5`).
+
 ```bash
-git clone https://github.com/Sergio0307/compilador.git
 cd compilador
-# No requiere dependencias externas (solo Python 3.10+)
+pip install -e .          # instala dependencias (pygame) y comandos `instinct` / `instinct-ui`
+# o solo para ejecutar sin instalar:
+pip install pygame
 ```
 
 ---
 
-## 🎮 Uso Rápido
+## 🎮 Uso rápido
 
-### 1. Crear un archivo `.ins`
-
-```instinct
-creature Uruk
-faction isengard
-health 80
-vision 6
-lifespan 400
-
-start:
-if health < 20 goto flee
-goto start
-
-flee:
-move(-enemy_dx, -enemy_dy, 3)
-goto start
-```
-
-### 2. Ejecutar la simulación
+### 1. Ejecutar una simulación por CLI
 
 ```bash
-# Una especie
-python main.py uruk.ins
+# Usando el entry point raíz (delega a cli.main)
+python main.py creatures/uruk.ins creatures/hobbit.ins --ticks 100 --seed 7
 
-# Varias especies compitiendo
-python main.py uruk.ins orc.ins --ticks 200 --width 60 --height 30 --seed 42
+# O directamente como módulo
+python -m cli.main creatures/uruk.ins creatures/hobbit.ins \
+    --map "Plain with rocks" --ticks 100 --seed 7
+
+# Si instalaste el paquete
+instinct creatures/uruk.ins --ticks 50 --seed 3
 ```
 
-### 3. Argumentos CLI
+Argumentos CLI:
 
 | Argumento | Descripción | Default |
 |-----------|-------------|---------|
-| `archivo.ins` | Especies a simular (1+) | **requerido** |
-| `--ticks N` | Máximo de rondas | `100` |
-| `--width N` | Ancho del mapa | `40` |
-| `--height N` | Alto del mapa | `20` |
-| `--seed N` | Semilla RNG (reproducible) | `aleatorio` |
+| `archivo.ins ...` | Especies a simular (1+) | **requerido** |
+| `--ticks N` | Máximo de rondas (`>= 1`) | `100` |
+| `--width N` | Ancho del mapa si no se usa `--map` (`>= 1`) | `40` |
+| `--height N` | Alto del mapa si no se usa `--map` (`>= 1`) | `20` |
+| `--seed N` | Semilla RNG (reproducible) | aleatoria |
+| `--terrains DIR` | Directorio de terrenos `.te` | `terrains` |
+| `--objects DIR` | Directorio de objetos `.ob` | `objects` |
+| `--maps DIR` | Directorio de mapas `.map` | `maps` |
+| `--map NOMBRE` | Nombre del mapa a usar (primera línea del `.map`) | sin mapa |
+
+Los archivos `.ins` inválidos se reportan con su error/línea y se omiten; se simulan las
+especies válidas. Sale con código 1 si no queda ninguna especie válida.
+
+### 2. Abrir la aplicación visual (Pygame)
+
+```bash
+python -m ui
+# o, si está instalado:
+instinct-ui
+# opcional: directorio base de recursos y semilla
+python -m ui --dir . --seed 42
+```
+
+Controles:
+
+- **Preparación**: elegir mapa y especie con `<`/`>`, alternar modo Colocar/Quitar.
+  Clic izquierdo coloca/retira (según modo); clic derecho retira. No se puede colocar
+  fuera del mapa, sobre objetos ni sobre otra criatura. Botón **Play** inicia la
+  simulación y bloquea la edición.
+- **Juego**: **Pausa/Reanudar**, **Paso** (avanza 1 tick y pausa), velocidades
+  **2 / 10 / 30 tps**, **Reiniciar** vuelve a preparación con mundo nuevo.
+- Teclas: `Espacio` play/pausa, `S` paso, `R` reiniciar, `Esc` salir.
+- Clic en una criatura durante el juego la muestra en el **Inspector** (variables,
+  posición, vida/edad, pc).
+- El **Registro** muestra errores de carga con línea, `say`, `roar`, nacimientos y
+  muertes/ictus. Los rugidos también aparecen como burbuja sobre la casilla.
 
 ---
 
@@ -72,167 +102,220 @@ python main.py uruk.ins orc.ins --ticks 200 --width 60 --height 30 --seed 42
 
 ### Cabecera (obligatoria, 5 claves)
 
-```instinct
-creature NombreEspecie    # nombre (letras, dígitos, _)
-faction nombre_faccion    # facción (agrupa aliados/enemigos)
-health 80                 # vida inicial > 0
-vision 6                  # radio de visión ≥ 1
-lifespan 400              # edad máxima > 0
-```
-
-### Cuerpo: etiquetas + instrucciones
+Primera línea no vacía: `creature Nombre`. Las demás claves en cualquier orden:
 
 ```instinct
-etiqueta:                 # define un punto de salto
-goto etiqueta             # salto incondicional
-if condicion goto etiqueta # salto condicional
-variable = expresion      # asignación (solo variables propias)
-accion(arg1, arg2, ...)   # acción que consume turno
-say("texto")              # mensaje (NO consume turno)
+creature Uruk
+faction isengard
+health 80          # > 0
+vision 6           # >= 1
+lifespan 400       # > 0
 ```
+
+Los campos numéricos exigen literales enteros (no comillas). `creature`/`faction` son
+nombres.
+
+### Cuerpo (desde `start:`)
+
+```instinct
+start:
+    if health < 20 goto flee
+    if enemy_dist == 1 goto bite
+    goto wander
+
+wander:
+    move(random % 3 - 1, random % 3 - 1, 1)
+    goto start
+
+flee:
+    move(-enemy_dx, -enemy_dy, 3)
+    goto start
+```
+
+Formas de línea válidas:
+- `# comentario` (también al final de cualquier línea)
+- `etiqueta:`
+- `goto etiqueta`
+- `if expr goto etiqueta`
+- `variable = expr`
+- `accion(arg, ...)` (sola en su línea; admite 0 args)
+
+Palabras reservadas: solo `if`, `goto`, `and`, `or`, `not`. La indentación es libre.
+Al llegar al final del archivo, la criatura continúa desde `start:` en el **siguiente**
+turno. Máximo 100 instrucciones por turno.
 
 ### Expresiones
 
-- **Literales**: `42`, `"texto"`, `true`/`false` (1/0)
-- **Variables**: `health`, `enemy_dx`, `random`, etc.
-- **Funciones**: `see(x, y)`, `name(x, y)`
-- **Operadores** (precedencia Python-style):
-  - `or` < `and` < `not` < `== != < <= > >=` < `+ -` < `* / %` < `-` (unario) < `not`
+- Literales enteros: `0`, `42`, `-7`.
+- Literales de texto entre comillas dobles: `"grass"`, `""`. Sin escapes.
+- Variables propias, percepciones y constantes (`NONE`, `GROUND`, `OBJECT`, `ALLY`,
+  `ENEMY`).
+- Funciones reservadas: `see(x, y)`, `name(x, y)`.
+- Aritmética: `+ - * / %` (`/` es división entera `//`, `%` resto Python), menos unario,
+  paréntesis.
+- Comparaciones: `< <= > >= == !=` (devuelven 1/0; encadenables estilo Python:
+  `0 <= x < 10` evalúa cada operando una vez).
+- Lógica: `and`, `or`, `not` (cortocircuito; devuelven 0/1; falso = `0` y `""`).
+
+Precedencia (Python-style): paréntesis/llamadas → `-` unario → `* / %` → `+ -` →
+comparaciones → `not` → `and` → `or`. Todos los operadores salvo lógicos exigen mismo
+tipo; texto solo admite `==`/`!=`; aritmética/orden solo números. Un error de tipo en
+tiempo de ejecución mata a la criatura con un **ictus** registrado con archivo/línea.
 
 ### Acciones (7 básicas)
 
-| Acción | Argumentos | Descripción |
-|--------|------------|-------------|
-| `wait(n)` | `n` turnos | Espera `n` turnos (mín 1) |
-| `move(dx, dy, speed)` | -1/0/1, -1/0/1, ≥0 | Avanza hasta `speed` casillas |
-| `attack(dx, dy, dmg)` | -1/0/1, -1/0/1, ≥0 | Daña en casilla adyacente |
-| `consume(dx, dy, dmg, heal)` | -1/0/1, -1/0/1, ≥0, ≥0 | Ataca y cura al atacante |
-| `reproduce(dx, dy, hp)` | -1/0/1, -1/0/1, ≥0 | Crea cría en casilla adyacente |
-| `roar(valor)` | cualquier | Emite rugido (se oye en radio) |
-| `say(texto)` | cualquier | Imprime mensaje (NO consume turno) |
+| Acción | Argumentos | Efecto |
+|--------|------------|--------|
+| `wait(n)` | `n` entero | Espera `n` turnos (`n < 1` cuenta como `1`). |
+| `move(dx, dy, speed)` | `dx,dy ∈ {-1,0,1}`, `speed` | Avanza hasta `speed` casillas; se detiene ante borde, objeto o criatura. Consume 1 turno. |
+| `attack(dx, dy, damage)` | `dx,dy ∈ {-1,0,1}`, `damage` | Daña criatura/objeto/terreno adyacente; `(0,0)` = terreno bajo la criatura. |
+| `consume(dx, dy, damage, heal)` | idem + `heal` | Como `attack` y además cura `heal` sin tope. |
+| `reproduce(dx, dy, health)` | `dx,dy ∈ {-1,0,1}`, `health` | Cría en casilla adyacente libre si la madre tiene `> health` vida; pierde `health`; cría nace con `health`, edad 0 y variables vacías. |
+| `roar(value)` | cualquier valor (se guarda como texto) | Los que lo oigan en visión el tick siguiente leen `last_roar`. |
+| `say(value)` | cualquier valor | Muestra/loguea texto. **Única acción que no consume turno.** |
 
-### Funciones Reservadas
+Toda acción salvo `say` consume el turno aunque falle. `wait(n < 1)` equivale a `wait(1)`.
 
-| Función | Retorna | Descripción |
-|---------|---------|-------------|
-| `see(x, y)` | `NONE=-1`, `GROUND=0`, `OBJECT=1`, `ALLY=2`, `ENEMY=3` | Qué hay en coordenadas absolutas |
-| `name(x, y)` | `string` | Nombre de lo que hay en (x,y) |
+### Constantes y funciones
 
-### Percepciones (31, solo lectura)
+| `see(x,y)` | Valor |
+|------------|-------|
+| `NONE` | `-1` fuera del radio de visión (se comprueba antes que todo) |
+| `GROUND` | `0` solo terreno |
+| `OBJECT` | `1` objeto; también fuera del mapa dentro de visión (muro) |
+| `ALLY` | `2` criatura aliada (la propia casilla devuelve `ALLY`) |
+| `ENEMY` | `3` criatura de otra facción |
+
+`name(x,y)` devuelve nombre de especie/objeto/terreno, o `""` fuera de visión/mapa.
+
+### Percepciones (31, solo lectura; snapshot al inicio del turno)
 
 | Categoría | Variables |
 |-----------|-----------|
 | **Yo** | `health`, `age`, `lifespan`, `vision`, `species`, `faction`, `x`, `y`, `terrain_here`, `reserve_here` |
 | **Mundo** | `width`, `height`, `tick`, `total_creatures`, `total_allies`, `total_enemies`, `random` |
-| **Cerca** (radio visión) | `allies_near`, `enemies_near`, `objects_near`, `enemy_dist`, `enemy_dx`, `enemy_dy`, `ally_dist`, `ally_dx`, `ally_dy`, `object_dist`, `object_dx`, `object_dy`, `roars_near`, `last_roar` |
+| **Cerca** (Chebyshev ≤ visión) | `allies_near`, `enemies_near`, `objects_near`, `enemy_dist`, `enemy_dx`, `enemy_dy`, `ally_dist`, `ally_dx`, `ally_dy`, `object_dist`, `object_dx`, `object_dy`, `roars_near`, `last_roar` |
+
+Notas:
+- `total_creatures`, `total_allies`, `total_enemies` **excluyen a la propia criatura**.
+- `random` es un entero 0..99 **distinto en cada lectura**, muestreado del RNG sembrado
+  del mundo (también el orden de turnos sale de ese RNG).
+- `last_roar` es texto (`""` si no oyó rugidos en el tick anterior).
+- Si no hay objetivo visible: `*_dist = -1`, `*_dx = *_dy = 0`.
+
+### Reglas de turno y cierre de tick
+
+1. Cada tick las criaturas vivas actúan en orden aleatorio (RNG sembrado).
+2. Al inicio del turno se refrescan sus percepciones.
+3. La criatura sigue desde donde quedó (primera vez: `start:`); `say`, asignaciones,
+   etiquetas y saltos no consumen turno.
+4. Al final del tick (después de TODOS los turnos): cada criatura viva pierde 1 HP y
+   gana 1 edad (incluidas las recién nacidas; su primer turno es el tick siguiente).
+   Mueren las de HP ≤ 0 o edad ≥ `lifespan`. Los terrenos regeneran `regen` hasta
+   `resource_max`; los objetos con reserva ≤ 0 desaparecen. Las criaturas muertas se
+   retiran del mapa y quedan en el registro.
+
+### Errores
+
+- **Compilación** (se informa archivo/línea; el archivo se rechaza y siguen los demás):
+  línea inválida, etiqueta inexistente/duplicada, falta clave de cabecera o `start:`,
+  valor inválido, expresión mal formada, asignación a percepción/constante, acción o
+  función desconocida o con aridad incorrecta, número entre comillas en cabecera.
+- **Ejecución** (la criatura muere de ictus y el mensaje con archivo/línea va al log):
+  división por cero, variable leída antes de asignarse, `dx`/`dy` fuera de `{-1,0,1}`,
+  mezcla de tipos en operador, texto donde se espera número.
+
+---
+
+## 🌍 Recursos y formato
+
+Directorios por defecto (ya incluidos en el repo):
+
+```text
+terrains/
+├── grass.te          # terrain Grass / char . / resource_max 100 / regen 2
+objects/
+├── rock.ob           # object Rock / char # / resource_max 100
+maps/
+├── valle.map         # primera línea = nombre; filas del mismo largo
+creatures/
+├── hobbit.ins
+├── ent.ins
+├── dwarf.ins
+└── uruk.ins
+```
+
+- `.te`: `terrain <Nombre>`, `char <c>` (un solo carácter no espacio), `resource_max >= 0`,
+  `regen >= 0`. Sin claves duplicadas; nombres/chars únicos entre terrenos.
+- `.ob`: `object <Nombre>`, `char <c>`, `resource_max >= 0`; char distinto de terrenos y
+  otros objetos.
+- `.map`: primera línea nombre del mapa (único); cada fila siguiente del mismo largo y
+  con chars declarados por algún terreno/objeto. Si un char es de objeto, la casilla
+  lleva ese objeto sobre el primer terreno declarado.
+- `.ins`: ver arriba.
+
+La UI carga en orden `terrains/ → objects/ → maps/ → creatures/` y reporta errores con
+línea sin abortar la carga de los demás. Aunque no haya archivos, el motor garantiza la
+base `Grass ('.', 100, 2)` y `Rock ('#', 100)`.
 
 ---
 
 ## 🧪 Tests
 
 ```bash
-# Todos los tests
-python -m pytest lang/ -v
-
-# Por módulo
-python -m lang.test_interpreter
-python -m lang.test_semantics
-python -m lang.test_compiler
-python -m lang.test_parser
-python -m lang.test_catalog
-python -m lang.test_cli
-python -m world.test_world
+.venv/bin/python -m pytest -q          # 144 tests (configurado con testpaths=["tests"])
+.venv/bin/python -m pytest tests/ -v   # detallado
 ```
+
+Cobertura: lexer, parser, semántica, compilador, catálogo, intérprete, mundo, loaders,
+CLI, recursos base/ejemplos y UI (controlador + render headless con SDL dummy).
+Algunos archivos de test conservan funciones `main()` legadas; pytest es el runner
+principal.
 
 ---
 
 ## 🏗️ Arquitectura
 
-```
+```text
 compilador/
-├── main.py                 # CLI entry point
-├── lang/                   # Compilador
-│   ├── lexer.py           # Tokenizer
-│   ├── parser.py          # Parser (cabecera + cuerpo)
-│   ├── semantics.py       # Análisis semántico
-│   ├── interpreter.py     # Intérprete (100 inst/turno)
-│   ├── actions.py         # 7 acciones básicas
-│   ├── values.py          # Operadores + truthiness
-│   ├── ast_nodes.py       # Nodos AST
-│   ├── catalog.py         # Catálogo centralizado
-│   ├── errors.py          # Excepciones tipadas
-│   └── compiler.py        # Pipeline: lex → parse → semántica
-├── world/                  # Simulación
-│   ├── world.py           # Mundo, criaturas, percepciones, acciones
-│   ├── creature.py        # Estado físico + ejecución
-│   └── terrain.py         # Terreno (GROUND/ROCK) + reserva
-└── ui/                     # Interfaz (pendiente)
+├── main.py                 # entry raíz -> cli.main.main
+├── lang/                   # compilador/intérprete
+│   ├── lexer.py, tokens.py, errors.py
+│   ├── parser.py           # cabecera + cuerpo -> AST
+│   ├── ast_nodes.py        # SpeciesDef, instrucciones, expresiones (+ ChainedComparison)
+│   ├── semantics.py        # validaciones de compilación (acumula errores)
+│   ├── catalog.py          # acciones/funciones/constantes/percepciones
+│   ├── values.py           # operadores y truthiness (clases polimórficas)
+│   ├── actions.py          # Action ABC + 7 subclases + ACTION_BY_NAME
+│   ├── interpreter.py      # Program, CreatureExecution, EvalContext, Interpreter
+│   └── compiler.py         # lex -> parse -> semántica
+├── world/                  # simulación headless
+│   ├── world.py            # World, percepciones, see/name, acciones, rondas, RNG
+│   ├── creature.py         # Creature (estado físico + ejecución)
+│   └── terrain.py          # Terrain (terrenos/objetos/reservas, fallback Grass/Rock)
+├── loaders/                # .te / .ob / .map con errores por línea
+├── cli/main.py             # CLI (`python -m cli.main` / `instinct`)
+├── ui/                     # aplicación Pygame
+│   ├── app.py              # ResourceBundle, GameController, GameApp, run()
+│   ├── renderer.py         # dibujo de mundo, criaturas, rugidos, hit-testing
+│   ├── console.py          # registro de carga + eventos del mundo
+│   ├── editor.py           # botones/paneles de controles y preparación
+│   ├── inspector.py        # inspector de criatura seleccionada
+│   ├── __init__.py         # main() / entrada
+│   └── __main__.py         # python -m ui
+├── terrains/, objects/, maps/, creatures/   # recursos base/ejemplos
+└── tests/                  # suite pytest
 ```
 
----
+Extensión del lenguaje:
+- Nueva acción: clase en `lang/actions.py` + entrada en `lang/catalog.py` `ACTIONS`
+  (la aridad se valida también en runtime y en `ACTION_BY_NAME`).
+- Nueva función: implementación en `lang/interpreter.py` `FUNCTION_BY_NAME` + catálogo.
+- Nueva percepción: catálogo `lang/catalog.py` + `World.update_perceptions`/`perception`.
 
-## 🎯 Ejemplos
-
-### Uruk Básico (huye si poca vida)
-
-```instinct
-creature Uruk
-faction isengard
-health 80
-vision 6
-lifespan 400
-start:
-if health < 20 goto flee
-goto start
-flee:
-move(-enemy_dx, -enemy_dy, 3)
-goto start
-```
-
-### Explorador (camina aleatoriamente)
-
-```instinct
-creature Explorer
-faction neutral
-health 30
-vision 8
-lifespan 500
-start:
-move(random % 3 - 1, random % 3 - 1, 2)
-goto start
-```
-
-### Depredador (ataca enemigos cercanos)
-
-```instinct
-creature Predator
-faction hunters
-health 100
-vision 5
-lifespan 300
-start:
-if enemy_dist <= 1 goto attack
-move(enemy_dx, enemy_dy, 2)
-goto start
-attack:
-attack(enemy_dx, enemy_dy, 15)
-goto start
-```
-
----
-
-## 🔧 Desarrollo
-
-### Añadir Nueva Acción
-
-1. Añadir a `lang/catalog.py`: `ACTIONS["nueva"] = n_args`
-2. Crear clase en `lang/actions.py` heredando de `Action`
-3. Registrar en `ACTION_BY_NAME`
-
-### Añadir Nueva Percepción
-
-1. Añadir a `PERCEPTIONS_*` en `lang/catalog.py`
-2. Implementar en `world/world.py` → `update_perceptions()`
+Los reportes `REPORTE_COMPILADOR.md` y `PATRONES_DISENO_COMPILADOR.md` son documentos
+históricos (convertidos a UTF-8); el estado vigente está en `CONTEXT.md` y la spec en
+`instinct.pdf`.
 
 ---
 
@@ -240,12 +323,4 @@ goto start
 
 MIT License — Libre para usar, modificar y distribuir.
 
----
-
-## 👤 Autor
-
-**Sergio0307** — [GitHub](https://github.com/Sergio0307)
-
----
-
-*Última actualización: 2024*
+**Autor:** Sergio0307 — [GitHub](https://github.com/Sergio0307)
