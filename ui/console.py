@@ -1,6 +1,14 @@
 """Consola/registro de eventos de la UI (carga, say, roar, nacimientos, muertes)."""
 
+from collections import deque
+
 import pygame
+
+from ui.theme import (
+    AMBER, BORDER, CORAL, MUTED, PANEL, PARCHMENT, SAGE, draw_panel,
+)
+
+MAX_WORLD_LINES = 2000
 
 EVENT_VERBS = {
     "dice": "dice",
@@ -15,7 +23,7 @@ class LogConsole:
 
     def __init__(self):
         self.load_lines = []
-        self.world_lines = []
+        self.world_lines = deque(maxlen=MAX_WORLD_LINES)
         self._world_index = 0
 
     def add_error(self, message):
@@ -31,37 +39,58 @@ class LogConsole:
         """Incorpora eventos nuevos de `world.log` sin duplicar."""
         if world is None:
             return
-        for kind, tick, name, value in world.log[self._world_index:]:
+        if hasattr(world, "log_entries_since"):
+            entries, self._world_index = world.log_entries_since(self._world_index)
+        else:
+            entries = world.log[self._world_index:]
+            self._world_index = len(world.log)
+        for kind, tick, name, value in entries:
             verb = EVENT_VERBS.get(kind, kind)
             self.world_lines.append(f"[t{tick}] {name} {verb}: {value}")
-        self._world_index = len(world.log)
 
     def reset_world(self):
         """Limpia solo los eventos de simulación; conserva errores de carga."""
-        self.world_lines = []
+        self.world_lines = deque(maxlen=MAX_WORLD_LINES)
         self._world_index = 0
 
     @property
     def all_lines(self):
-        return self.load_lines + self.world_lines
+        return self.load_lines + list(self.world_lines)
 
-    def render(self, surface, rect, font):
+    @staticmethod
+    def _line_color(line):
+        if line.startswith("[carga]") or "muere" in line or "ictus" in line:
+            return CORAL
+        if line.startswith("[ui]") or "ruge" in line:
+            return AMBER
+        if "nace" in line:
+            return SAGE
+        return PARCHMENT
+
+    def render(self, surface, rect, font, title_font=None, mono_font=None):
         """Dibuja el registro dentro de `rect` (últimas líneas visibles)."""
-        pygame.draw.rect(surface, (24, 26, 32), rect, border_radius=6)
-        pygame.draw.rect(surface, (70, 76, 90), rect, 1, border_radius=6)
-        title = font.render("Registro", True, (230, 230, 235))
-        surface.blit(title, (rect.x + 8, rect.y + 6))
+        draw_panel(surface, rect, fill=PANEL, border=BORDER, radius=10)
+        title_font = title_font or font
+        body_font = mono_font or font
+        pad = max(8, int(rect.h * 0.06))
+        title = title_font.render("Registro", True, PARCHMENT)
+        surface.blit(title, (rect.x + pad, rect.y + max(5, pad - 2)))
 
-        line_height = font.get_linesize()
-        top = rect.y + 6 + line_height + 2
-        max_lines = max(0, (rect.bottom - top - 6) // line_height)
+        line_height = body_font.get_linesize() + 1
+        top = rect.y + max(5, pad - 2) + title.get_height() + max(4, pad // 2)
+        max_lines = max(0, (rect.bottom - top - pad) // line_height)
         lines = self.all_lines[-max_lines:] if max_lines else []
+
+        if not lines:
+            msg = body_font.render("Sin eventos todavía", True, MUTED)
+            surface.blit(msg, (rect.x + pad, top))
+            return
 
         y = top
         for line in lines:
-            shown = _truncate(font, line, rect.width - 16)
-            color = (240, 170, 170) if line.startswith("[carga]") else (210, 214, 220)
-            surface.blit(font.render(shown, True, color), (rect.x + 8, y))
+            shown = _truncate(body_font, line, rect.width - pad * 2)
+            img = body_font.render(shown, True, self._line_color(line))
+            surface.blit(img, (rect.x + pad, y))
             y += line_height
 
 
