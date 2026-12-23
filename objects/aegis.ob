@@ -1,0 +1,4 @@
+# aegis.ob
+object Aegis
+char A
+resource_max 60

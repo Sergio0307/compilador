@@ -1,0 +1,36 @@
+# sniper.ins
+creature Sniper
+faction radiant
+health 55
+vision 7
+lifespan 360
+
+start:
+    if health < 20 goto kite
+    if enemy_dist == 1 goto shoot
+    if enemy_dist > 1 goto aim
+    if reserve_here > 0 and health < 45 goto eat
+    if ally_dist > 3 goto find_cover
+    wait(1)
+    goto start
+
+aim:
+    say("Headshot!")
+    move(enemy_dx, enemy_dy, 2)
+    goto start
+
+shoot:
+    attack(enemy_dx, enemy_dy, 16)
+    goto start
+
+eat:
+    consume(0, 0, 3, 6)
+    goto start
+
+find_cover:
+    move(ally_dx, ally_dy, 2)
+    goto start
+
+kite:
+    move(-enemy_dx, -enemy_dy, 3)
+    goto start

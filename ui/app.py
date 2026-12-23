@@ -19,8 +19,8 @@ from ui.editor import Button, draw_button
 from ui.inspector import draw_inspector
 from ui.renderer import WorldRenderer, cell_at_pixel
 from ui.theme import (
-    AMBER, AMBER_HI, BORDER, FontBook, INK, MOSS, MUTED, PANEL, PANEL_ALT,
-    PARCHMENT, SAGE,
+    AMBER, AMBER_DARK, AMBER_HI, BORDER, FontBook, INK, MOSS, MUTED, PANEL,
+    PANEL_ALT, PANEL_HI, PARCHMENT, SAGE,
     compute_layout, draw_divider, draw_field, draw_panel, draw_pill,
     draw_text, draw_truncated,
 )
@@ -326,6 +326,9 @@ class GameApp:
         self.fullscreen = bool(screen.get_flags() & pygame.FULLSCREEN)
         self.running = True
         self.hover_pos = None
+        self.open_dropdown = None       # None | "map" | "species"
+        self.dropdown_scroll = 0
+        self.dropdown_highlight = 0
         self.layout = None
         self.fonts = None
         self.renderer = None
@@ -380,6 +383,245 @@ class GameApp:
         except pygame.error:
             return
         self._refresh_layout()
+
+    # ------------------------------------------------------------------
+    # Menús desplegables de mapa y especie
+    # ------------------------------------------------------------------
+
+    def _dropdown_items(self, kind):
+        if kind == "map":
+            return list(self.controller.map_names)
+        if kind == "species":
+            return list(self.controller.species_names)
+        return []
+
+    def _dropdown_field_rect(self, kind):
+        geom = self._control_geometry()
+        if kind == "map":
+            return geom["map_row_field"]
+        return geom["species_row_field"]
+
+    def _dropdown_metrics(self):
+        kind = self.open_dropdown
+        if not kind:
+            return None
+        c = self.controller
+        items = self._dropdown_items(kind)
+        if not items:
+            return None
+        field = self._dropdown_field_rect(kind)
+        scale = self.layout.scale
+        row_h = max(24, int(round(32 * scale)))
+        gap = max(4, int(round(6 * scale)))
+        margin = self.layout.margin
+        desired = min(len(items), 12)
+        below_space = max(0, self.layout.height - margin - (field.bottom + gap))
+        above_space = max(0, field.y - gap - margin)
+        max_below = below_space // row_h
+        max_above = above_space // row_h
+        if max_below >= desired:
+            visible = desired
+            open_above = False
+        elif max_above > max_below:
+            visible = max(1, min(desired, max_above))
+            open_above = True
+        else:
+            visible = max(1, min(desired, max_below or 1))
+            open_above = False
+        if open_above:
+            list_y = field.y - gap - visible * row_h
+        else:
+            list_y = field.bottom + gap
+        rect = pygame.Rect(field.x, list_y, field.w, visible * row_h)
+        max_scroll = max(0, len(items) - visible)
+        scroll = max(0, min(self.dropdown_scroll, max_scroll))
+        self.dropdown_scroll = scroll
+        selected = (
+            c.selected_map_name if kind == "map" else c.selected_species_name
+        )
+        selected_index = items.index(selected) if selected in items else 0
+        return {
+            "kind": kind,
+            "items": items,
+            "field": field,
+            "row_h": row_h,
+            "visible": visible,
+            "list_rect": rect,
+            "scroll": scroll,
+            "max_scroll": max_scroll,
+            "selected_index": selected_index,
+            "open_above": open_above,
+        }
+
+    def _open_dropdown(self, kind):
+        c = self.controller
+        if c.phase != "prep":
+            return False
+        items = self._dropdown_items(kind)
+        if not items:
+            return False
+        if self.open_dropdown == kind:
+            self._close_dropdown()
+            return False
+        self.open_dropdown = kind
+        self.dropdown_scroll = 0
+        selected = (
+            c.selected_map_name if kind == "map" else c.selected_species_name
+        )
+        idx = items.index(selected) if selected in items else 0
+        self.dropdown_highlight = idx
+        metrics = self._dropdown_metrics()
+        if metrics is not None:
+            visible = metrics["visible"]
+            max_scroll = max(0, len(items) - visible)
+            scroll = idx - visible + 1 if idx >= visible else 0
+            self.dropdown_scroll = max(0, min(scroll, max_scroll))
+        return True
+
+    def _close_dropdown(self):
+        self.open_dropdown = None
+        self.dropdown_scroll = 0
+        self.dropdown_highlight = 0
+
+    def _set_dropdown_highlight(self, index):
+        metrics = self._dropdown_metrics()
+        if metrics is None:
+            return
+        items = metrics["items"]
+        if not items:
+            return
+        index %= len(items)
+        self.dropdown_highlight = index
+        visible = metrics["visible"]
+        scroll = self.dropdown_scroll
+        if index < scroll:
+            scroll = index
+        elif index >= scroll + visible:
+            scroll = index - visible + 1
+        max_scroll = max(0, len(items) - visible)
+        self.dropdown_scroll = max(0, min(scroll, max_scroll))
+
+    def _dropdown_row_at(self, pos):
+        metrics = self._dropdown_metrics()
+        if metrics is None or pos is None:
+            return None
+        rect = metrics["list_rect"]
+        if not rect.collidepoint(pos):
+            return None
+        row = (pos[1] - rect.y) // metrics["row_h"]
+        index = metrics["scroll"] + row
+        if 0 <= row < metrics["visible"] and 0 <= index < len(metrics["items"]):
+            return index
+        return None
+
+    def _select_dropdown_index(self, index):
+        metrics = self._dropdown_metrics()
+        if metrics is None:
+            return False
+        items = metrics["items"]
+        if not (0 <= index < len(items)):
+            return False
+        kind = metrics["kind"]
+        chosen = items[index]
+        self._close_dropdown()
+        if kind == "map":
+            return self.controller.select_map(chosen)
+        return self.controller.select_species(chosen)
+
+    def _draw_dropdown(self, surface):
+        c = self.controller
+        if not self.open_dropdown:
+            return
+        if c.phase != "prep":
+            self._close_dropdown()
+            return
+        metrics = self._dropdown_metrics()
+        if metrics is None:
+            self._close_dropdown()
+            return
+
+        rect = metrics["list_rect"]
+        kind = metrics["kind"]
+        items = metrics["items"]
+        row_h = metrics["row_h"]
+        visible = metrics["visible"]
+        scroll = metrics["scroll"]
+        fonts = self.fonts
+        current = c.selected_map_name if kind == "map" else c.selected_species_name
+        hover_index = self._dropdown_row_at(self.hover_pos)
+        highlight = hover_index if hover_index is not None else self.dropdown_highlight
+
+        shadow = rect.move(5, 6)
+        draw_panel(surface, shadow, fill=(7, 12, 10), border=None, radius=8)
+        draw_panel(surface, rect, fill=PANEL, border=AMBER_DARK, radius=8)
+
+        previous_clip = surface.get_clip()
+        surface.set_clip(rect.inflate(-2, -2))
+        try:
+            for row in range(visible):
+                index = scroll + row
+                if index >= len(items):
+                    break
+                item = items[index]
+                row_rect = pygame.Rect(
+                    rect.x + 2, rect.y + row * row_h, rect.w - 4, row_h
+                )
+                selected = item == current
+                if index == highlight:
+                    pygame.draw.rect(
+                        surface, PANEL_HI, row_rect.inflate(-2, -2), border_radius=4
+                    )
+                if selected:
+                    pygame.draw.rect(
+                        surface, AMBER,
+                        (row_rect.x + 4, row_rect.y + 5, 3, max(4, row_h - 10)),
+                        border_radius=2,
+                    )
+                text_color = AMBER_HI if selected else (
+                    PARCHMENT if index == highlight else SAGE
+                )
+                secondary = ""
+                if kind == "species":
+                    sp = c.bundle.species.get(item)
+                    if sp is not None:
+                        secondary = sp.faction
+                elif kind == "map":
+                    md = c.bundle.map_defs.get(item)
+                    if md is not None:
+                        secondary = f"{md.width}×{md.height}"
+                sec_img = (
+                    fonts.mono_small.render(secondary, True, MUTED)
+                    if secondary else None
+                )
+                reserve = 0
+                if sec_img is not None and sec_img.get_width() + 70 <= row_rect.w:
+                    reserve = sec_img.get_width() + 12
+                    surface.blit(
+                        sec_img,
+                        (
+                            row_rect.right - 10 - sec_img.get_width(),
+                            row_rect.y + (row_rect.h - sec_img.get_height()) // 2,
+                        ),
+                    )
+                right_scroll = 12 if metrics["max_scroll"] > 0 else 0
+                max_text_w = max(20, row_rect.w - 22 - reserve - right_scroll)
+                draw_truncated(
+                    surface, fonts.body, item, row_rect.x + 14, row_rect.centery,
+                    max_text_w, text_color, anchor_y="center",
+                )
+        finally:
+            surface.set_clip(previous_clip)
+
+        if metrics["max_scroll"] > 0:
+            track = pygame.Rect(rect.right - 6, rect.y + 5, 3, rect.h - 10)
+            pygame.draw.rect(surface, BORDER, track, border_radius=2)
+            thumb_h = max(16, int(track.h * visible / max(1, len(items))))
+            thumb_y = track.y + int(
+                (track.h - thumb_h) * scroll / max(1, metrics["max_scroll"])
+            )
+            thumb = pygame.Rect(track.x, thumb_y, 3, thumb_h)
+            pygame.draw.rect(surface, SAGE, thumb, border_radius=2)
+        pygame.draw.rect(surface, AMBER_DARK, rect, 1, border_radius=8)
 
     # ------------------------------------------------------------------
     # Geometría de controles
@@ -490,8 +732,10 @@ class GameApp:
                 active=self.fullscreen,
             ),
             Button(geom["map_row_prev"], "‹", "map_prev", disabled=not map_editable),
+            Button(geom["map_row_field"], "", "open_map_menu", disabled=not map_editable),
             Button(geom["map_row_next"], "›", "map_next", disabled=not map_editable),
             Button(geom["species_row_prev"], "‹", "species_prev", disabled=not species_editable),
+            Button(geom["species_row_field"], "", "open_species_menu", disabled=not species_editable),
             Button(geom["species_row_next"], "›", "species_next", disabled=not species_editable),
             Button(
                 geom["mode_place"], "Colocar", "mode_place",
@@ -537,6 +781,13 @@ class GameApp:
 
     def _dispatch(self, action):
         c = self.controller
+        if action == "open_map_menu":
+            self._open_dropdown("map")
+            return
+        if action == "open_species_menu":
+            self._open_dropdown("species")
+            return
+        self._close_dropdown()
         if action == "fullscreen":
             self.toggle_fullscreen()
         elif action == "map_prev":
@@ -572,9 +823,30 @@ class GameApp:
             self.running = False
             return
         if event.type == pygame.VIDEORESIZE:
+            self._close_dropdown()
             self._handle_resize((event.w, event.h))
             return
+        if event.type == pygame.MOUSEWHEEL and self.open_dropdown:
+            metrics = self._dropdown_metrics()
+            if metrics is not None:
+                max_scroll = metrics["max_scroll"]
+                self.dropdown_scroll = max(
+                    0, min(self.dropdown_scroll - event.y, max_scroll)
+                )
+            return
         if event.type == pygame.KEYDOWN:
+            if self.open_dropdown:
+                if event.key == pygame.K_ESCAPE:
+                    self._close_dropdown()
+                elif event.key == pygame.K_DOWN:
+                    self._set_dropdown_highlight(self.dropdown_highlight + 1)
+                elif event.key == pygame.K_UP:
+                    self._set_dropdown_highlight(self.dropdown_highlight - 1)
+                elif event.key in (
+                    pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE
+                ):
+                    self._select_dropdown_index(self.dropdown_highlight)
+                return
             if event.key == pygame.K_F11:
                 self.toggle_fullscreen()
             elif event.key == pygame.K_ESCAPE:
@@ -596,10 +868,35 @@ class GameApp:
             return
         if event.type == pygame.MOUSEMOTION:
             self.hover_pos = event.pos
+            if self.open_dropdown:
+                row_index = self._dropdown_row_at(event.pos)
+                if row_index is not None:
+                    self.dropdown_highlight = row_index
+                c.hover_cell = None
+                return
             c.hover_cell = cell_at_pixel(self.layout.map_canvas, c.world, event.pos)
             return
         if event.type == pygame.MOUSEBUTTONDOWN:
             self.hover_pos = event.pos
+            if self.open_dropdown:
+                if event.button == 1:
+                    row_index = self._dropdown_row_at(event.pos)
+                    if row_index is not None:
+                        self._select_dropdown_index(row_index)
+                        return
+                    metrics = self._dropdown_metrics()
+                    if metrics is not None:
+                        kind = metrics["kind"]
+                        other = "species" if kind == "map" else "map"
+                        if (
+                            self._dropdown_field_rect(other).collidepoint(event.pos)
+                            and self._dropdown_items(other)
+                        ):
+                            self._close_dropdown()
+                            self._open_dropdown(other)
+                            return
+                self._close_dropdown()
+                return
             for button in self._buttons():
                 if not button.disabled and button.contains(event.pos):
                     self._dispatch(button.action)
@@ -770,15 +1067,29 @@ class GameApp:
         species_enabled = editing and bool(c.species_names)
         place_enabled = editing and c.world is not None
 
+        map_hover = (
+            self.hover_pos is not None
+            and geom["map_row_field"].collidepoint(self.hover_pos)
+        )
+        species_hover = (
+            self.hover_pos is not None
+            and geom["species_row_field"].collidepoint(self.hover_pos)
+        )
         draw_field(
             surface, geom["map_row_field"], "Mapa",
             c.selected_map_name or "(sin mapas)",
             fonts, disabled=not map_enabled,
+            dropdown=True,
+            open=(self.open_dropdown == "map" and map_enabled),
+            hovered=map_hover and map_enabled,
         )
         draw_field(
             surface, geom["species_row_field"], "Especie",
             c.selected_species_name or "(sin especies)",
             fonts, disabled=not species_enabled,
+            dropdown=True,
+            open=(self.open_dropdown == "species" and species_enabled),
+            hovered=species_hover and species_enabled,
         )
 
         mouse = self.hover_pos
@@ -805,6 +1116,7 @@ class GameApp:
         self._draw_header(surface)
         self._draw_map_panel(surface)
         self._draw_sidebar(surface)
+        self._draw_dropdown(surface)
         pygame.display.flip()
 
     def loop(self, clock):

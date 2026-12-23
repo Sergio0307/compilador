@@ -210,6 +210,79 @@ def test_layout_is_responsive_window_resize_and_fullscreen():
         assert layout.inspector.bottom <= height
 
 
+
+def test_selector_dropdowns_mouse_keyboard_and_dismiss():
+    """Los campos Mapa/Especie abren un menú desplegable con ratón y teclado."""
+    bundle = make_bundle()
+    c = GameController(bundle, seed=1)
+    pygame.init()
+    try:
+        screen = pygame.display.set_mode((WINDOW_W, WINDOW_H), pygame.RESIZABLE)
+        app = GameApp(screen, c)
+        geom = app._control_geometry()
+
+        # Abrir selección de mapa con clic en el campo central
+        map_pos = geom["map_row_field"].center
+        app.handle_event(pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, {"pos": map_pos, "button": 1}
+        ))
+        assert app.open_dropdown == "map"
+        app.draw()
+        metrics = app._dropdown_metrics()
+        target = metrics["items"].index("Radiant vs Dire")
+        row_y = int(
+            metrics["list_rect"].y
+            + (target - metrics["scroll"] + 0.5) * metrics["row_h"]
+        )
+        app.handle_event(pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN,
+            {"pos": (metrics["list_rect"].centerx, row_y), "button": 1},
+        ))
+        assert c.selected_map_name == "Radiant vs Dire"
+        assert app.open_dropdown is None
+
+        # Abrir selector de especie y elegir con flechas + Enter
+        species_pos = app._control_geometry()["species_row_field"].center
+        app.handle_event(pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, {"pos": species_pos, "button": 1}
+        ))
+        assert app.open_dropdown == "species"
+        app.draw()
+        items = app._dropdown_items("species")
+        old_name = c.selected_species_name
+        old_index = items.index(old_name)
+        app.handle_event(pygame.event.Event(
+            pygame.KEYDOWN, {"key": pygame.K_DOWN}
+        ))
+        expected = items[(old_index + 1) % len(items)]
+        app.handle_event(pygame.event.Event(
+            pygame.KEYDOWN, {"key": pygame.K_RETURN}
+        ))
+        assert c.selected_species_name == expected
+        assert app.open_dropdown is None
+
+        # Escape cierra sin cambiar; clic fuera también cierra
+        app.handle_event(pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, {"pos": species_pos, "button": 1}
+        ))
+        assert app.open_dropdown == "species"
+        app.handle_event(pygame.event.Event(
+            pygame.KEYDOWN, {"key": pygame.K_ESCAPE}
+        ))
+        assert app.open_dropdown is None
+
+        app.handle_event(pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, {"pos": species_pos, "button": 1}
+        ))
+        assert app.open_dropdown == "species"
+        app.handle_event(pygame.event.Event(
+            pygame.MOUSEBUTTONDOWN, {"pos": (5, 5), "button": 1}
+        ))
+        assert app.open_dropdown is None
+    finally:
+        pygame.quit()
+
+
 def test_fullscreen_toggle_and_f11():
     """El botón/F11 alterna pantalla completa y recalcula el layout."""
     bundle = make_bundle()

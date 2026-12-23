@@ -1,0 +1,4 @@
+# tower.ob
+object Tower
+char T
+resource_max 220

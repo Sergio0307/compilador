@@ -1,0 +1,5 @@
+# the_dire.te
+terrain Dire Ground
+char d
+resource_max 120
+regen 2

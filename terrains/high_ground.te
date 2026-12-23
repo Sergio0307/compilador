@@ -1,0 +1,5 @@
+# high_ground.te
+terrain High Ground
+char ^
+resource_max 200
+regen 1

@@ -225,24 +225,47 @@ def draw_pill(surface, font, text, pos, bg=PANEL_ALT, fg=PARCHMENT, border=BORDE
     return rect
 
 
-def draw_field(surface, rect, caption, value, fonts, disabled=False):
-    """Campo de selección/valor con etiqueta pequeña y valor legible."""
-    draw_panel(
-        surface, rect,
-        fill=INK_SOFT if disabled else PANEL_ALT,
-        border=BORDER,
-        radius=6,
-    )
+def draw_field(surface, rect, caption, value, fonts, disabled=False,
+               dropdown=False, open=False, hovered=False):
+    """Campo de selección/valor con etiqueta pequeña y valor legible.
+
+    Con `dropdown=True` dibuja una flecha indicando que se despliega al hacer clic.
+    """
+    fill = INK_SOFT if disabled else (PANEL_HI if (hovered or open) else PANEL_ALT)
+    border = BORDER if disabled else (AMBER_HI if open else (AMBER if hovered else BORDER))
+    draw_panel(surface, rect, fill=fill, border=border, radius=6)
     pad_x = 10
+    right_reserve = 0
+    if dropdown and not disabled:
+        right_reserve = max(18, int(rect.h * 0.42))
+        cx = rect.right - max(12, int(rect.h * 0.30))
+        cy = rect.centery
+        half = max(3, int(rect.h * 0.09))
+        color = AMBER_HI if open else SAGE
+        if open:
+            # flecha hacia arriba cuando está abierto
+            pygame.draw.lines(
+                surface, color, False,
+                [(cx - half, cy + half // 2), (cx, cy - half // 2), (cx + half, cy + half // 2)],
+                1,
+            )
+        else:
+            pygame.draw.lines(
+                surface, color, False,
+                [(cx - half, cy - half // 2), (cx, cy + half // 2), (cx + half, cy - half // 2)],
+                1,
+            )
     cap_y = rect.y + max(3, int(rect.h * 0.10))
     draw_truncated(
-        surface, fonts.tiny, caption, rect.x + pad_x, cap_y, rect.w - pad_x * 2,
+        surface, fonts.tiny, caption, rect.x + pad_x, cap_y,
+        max(20, rect.w - pad_x * 2),
         color=MUTED if disabled else SAGE,
     )
     value_color = MUTED if disabled else PARCHMENT
     value_y = rect.y + rect.h - max(4, int(rect.h * 0.13))
     draw_truncated(
-        surface, fonts.body, value, rect.x + pad_x, value_y, rect.w - pad_x * 2,
+        surface, fonts.body, value, rect.x + pad_x, value_y,
+        max(20, rect.w - pad_x * 2 - right_reserve),
         color=value_color, anchor_y="bottom",
     )
 

@@ -89,10 +89,11 @@ y mono para datos). Se adapta a ventana, resize y pantalla completa.
 
 Controles:
 
-- **Preparación**: elige mapa y especie con `‹`/`›`, alterna **Colocar/Quitar**.
-  Clic izquierdo aplica el modo; clic derecho retira. No se puede colocar fuera del
-  mapa, sobre objetos ni sobre otra criatura. **Play** inicia la simulación y bloquea
-  la edición.
+- **Preparación**: elige mapa y especie con `‹`/`›` o haciendo clic en el campo
+  central para desplegar la lista (selección con ratón, `↑`/`↓` + `Enter`, `Esc` para
+  cerrar). Alterna **Colocar/Quitar**. Clic izquierdo aplica el modo; clic derecho
+  retira. No se puede colocar fuera del mapa, sobre objetos ni sobre otra criatura.
+  **Play** inicia la simulación y bloquea la edición.
 - **Juego**: **Pausa/Reanudar**, **Paso** (1 tick y pausa), velocidades
   **2 / 10 / 30 tps**, **Reiniciar** vuelve a preparación con mundo nuevo.
 - **Pantalla completa**: botón en la cabecera, `F11`, o `python -m ui --fullscreen`.
@@ -221,10 +222,10 @@ Notas:
 3. La criatura sigue desde donde quedó (primera vez: `start:`); `say`, asignaciones,
    etiquetas y saltos no consumen turno.
 4. Al final del tick (después de TODOS los turnos): cada criatura viva pierde 1 HP y
-   gana 1 edad (incluidas las recién nacidas; su primer turno es el tick siguiente).
-   Mueren las de HP ≤ 0 o edad ≥ `lifespan`. Los terrenos regeneran `regen` hasta
-   `resource_max`; los objetos con reserva ≤ 0 desaparecen. Las criaturas muertas se
-   retiran del mapa y quedan en el registro.
+   gana 1 edad, salvo una recién nacida en su tick de nacimiento (su primer turno es el
+   siguiente). Mueren las de HP ≤ 0 o edad ≥ `lifespan`. Los terrenos regeneran `regen`
+   hasta `resource_max`; los objetos con reserva ≤ 0 desaparecen. Las criaturas muertas
+   se retiran del mapa y quedan en el registro.
 
 ### Errores
 
@@ -245,16 +246,38 @@ Directorios por defecto (ya incluidos en el repo):
 ```text
 terrains/
 ├── grass.te          # terrain Grass / char . / resource_max 100 / regen 2
+├── high_ground.te    # Dota 2 High Ground / char ^ / 200 / regen 1
+├── radiant_ground.te # Dota 2 Radiant Ground / char r / 120 / regen 2
+├── river.te          # Dota 2 River / char ~ / 80 / regen 4
+└── the_dire.te       # Dota 2 Dire Ground / char d / 120 / regen 2
 objects/
 ├── rock.ob           # object Rock / char # / resource_max 100
+├── tower.ob          # Dota 2 Tower / char T / 220
+├── barracks.ob       # Dota 2 Barracks / char B / 150
+├── rune.ob           # Dota 2 Rune / char * / 20
+└── aegis.ob          # Dota 2 Aegis / char A / 60
 maps/
-├── valle.map         # primera línea = nombre; filas del mismo largo
+├── valle.map                # "Plain with rocks"
+├── dota_radiant_vs_dire.map # "Radiant vs Dire"
+└── dota_roshan_pit.map      # "Roshan's Pit"
 creatures/
 ├── hobbit.ins
 ├── ent.ins
 ├── dwarf.ins
-└── uruk.ins
+├── uruk.ins
+├── crystal_maiden.ins # Dota 2 CrystalMaiden (Radiant)
+├── sniper.ins         # Dota 2 Sniper (Radiant)
+├── pudge.ins          # Dota 2 Pudge (Dire)
+├── meepo.ins          # Dota 2 Meepo (Dire, se divide)
+├── roshan.ins         # Dota 2 Roshan (facción roshan)
+├── radiant_creep.ins  # Dota 2 RadiantCreep
+└── dire_creep.ins     # Dota 2 DireCreep
 ```
+
+Incluye un paquete temático de **Dota 2** con dos mapas (`Radiant vs Dire` y
+`Roshan's Pit`), terrenos/objetos (High Ground, River, Radiant/Dire Ground, Tower,
+Barracks, Rune, Aegis) y criaturas (CrystalMaiden, Sniper, Pudge, Meepo, Roshan y
+creeps Radiant/Dire).
 
 - `.te`: `terrain <Nombre>`, `char <c>` (un solo carácter no espacio), `resource_max >= 0`,
   `regen >= 0`. Sin claves duplicadas; nombres/chars únicos entre terrenos.
@@ -274,7 +297,7 @@ base `Grass ('.', 100, 2)` y `Rock ('#', 100)`.
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest -q          # 155 tests (configurado con testpaths=["tests"])
+.venv/bin/python -m pytest -q          # 156 tests (configurado con testpaths=["tests"])
 .venv/bin/python -m pytest tests/ -v   # detallado
 ```
 

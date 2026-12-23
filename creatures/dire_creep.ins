@@ -1,0 +1,25 @@
+# dire_creep.ins
+creature DireCreep
+faction dire
+health 35
+vision 3
+lifespan 180
+
+start:
+    if enemy_dist == 1 goto hit
+    if enemy_dist > 1 goto march
+    if ally_dist > 2 goto lane
+    wait(1)
+    goto start
+
+march:
+    move(enemy_dx, enemy_dy, 1)
+    goto start
+
+hit:
+    attack(enemy_dx, enemy_dy, 8)
+    goto start
+
+lane:
+    move(ally_dx, ally_dy, 1)
+    goto start

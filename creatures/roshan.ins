@@ -1,0 +1,32 @@
+# roshan.ins
+creature Roshan
+faction roshan
+health 400
+vision 5
+lifespan 2000
+
+start:
+    if enemy_dist == 1 goto smash
+    if health < 120 goto enrage
+    if enemy_dist > 1 goto guard
+    if reserve_here > 0 and health < 350 goto feed
+    wait(1)
+    goto start
+
+guard:
+    roar("Roshan has awakened!")
+    move(enemy_dx, enemy_dy, 1)
+    goto start
+
+smash:
+    attack(enemy_dx, enemy_dy, 35)
+    goto start
+
+feed:
+    consume(0, 0, 4, 12)
+    goto start
+
+enrage:
+    roar("You dare challenge me?")
+    attack(enemy_dx, enemy_dy, 50)
+    goto start

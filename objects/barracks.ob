@@ -1,0 +1,4 @@
+# barracks.ob
+object Barracks
+char B
+resource_max 150

@@ -1,0 +1,37 @@
+# crystal_maiden.ins
+creature CrystalMaiden
+faction radiant
+health 70
+vision 5
+lifespan 420
+
+start:
+    if health < 25 goto retreat
+    if enemy_dist == 1 goto frostbite
+    if enemy_dist > 1 goto advance
+    if reserve_here > 0 and health < 60 goto sip
+    if ally_dist > 2 goto support
+    wait(1)
+    goto start
+
+advance:
+    say("The ice approaches!")
+    move(enemy_dx, enemy_dy, 2)
+    goto start
+
+frostbite:
+    consume(enemy_dx, enemy_dy, 18, 8)
+    goto start
+
+sip:
+    consume(0, 0, 2, 5)
+    goto start
+
+support:
+    move(ally_dx, ally_dy, 1)
+    goto start
+
+retreat:
+    roar("Freezing Field!")
+    move(-enemy_dx, -enemy_dy, 2)
+    goto start

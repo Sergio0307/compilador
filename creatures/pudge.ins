@@ -1,0 +1,32 @@
+# pudge.ins
+creature Pudge
+faction dire
+health 160
+vision 4
+lifespan 700
+
+start:
+    if health < 50 goto retreat
+    if enemy_dist == 1 goto hook
+    if enemy_dist > 1 goto hunt
+    if reserve_here > 0 and health < 130 goto feast
+    wait(1)
+    goto start
+
+hunt:
+    say("Fresh meat!")
+    move(enemy_dx, enemy_dy, 2)
+    goto start
+
+hook:
+    consume(enemy_dx, enemy_dy, 24, 18)
+    goto start
+
+feast:
+    consume(0, 0, 5, 10)
+    goto start
+
+retreat:
+    roar("You are already dead")
+    move(-enemy_dx, -enemy_dy, 2)
+    goto start

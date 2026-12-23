@@ -1,0 +1,5 @@
+# river.te
+terrain River
+char ~
+resource_max 80
+regen 4

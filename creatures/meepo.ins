@@ -1,0 +1,30 @@
+# meepo.ins
+creature Meepo
+faction dire
+health 45
+vision 4
+lifespan 300
+
+start:
+    if health < 20 goto burrow
+    if enemy_dist == 1 goto poof
+    if health > 35 and total_allies < 4 and reserve_here > 0 goto divide
+    if enemy_dist > 1 goto swarm
+    wait(1)
+    goto start
+
+divide:
+    reproduce(1, 0, 15)
+    goto start
+
+swarm:
+    move(enemy_dx, enemy_dy, 2)
+    goto start
+
+poof:
+    attack(enemy_dx, enemy_dy, 10)
+    goto start
+
+burrow:
+    move(-enemy_dx, -enemy_dy, 2)
+    goto start

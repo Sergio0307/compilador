@@ -1,0 +1,5 @@
+# radiant_ground.te
+terrain Radiant Ground
+char r
+resource_max 120
+regen 2
