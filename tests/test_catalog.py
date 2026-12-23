@@ -9,7 +9,7 @@ from lang.catalog import (
 def test_actions():
     """Las siete acciones básicas con sus aridades exactas (spec 2.4)."""
     print("=== actions ===")
-    esperado = {
+    expected = {
         "wait":      1,
         "move":      3,
         "attack":    3,
@@ -18,7 +18,7 @@ def test_actions():
         "roar":      1,
         "say":       1,
     }
-    assert ACTIONS == esperado, "catálogo de acciones incorrecto: %r" % (ACTIONS,)
+    assert ACTIONS == expected, "catálogo de acciones incorrecto: %r" % (ACTIONS,)
     assert len(ACTIONS) == 7
     print("  OK, 7 acciones:", ACTIONS)
     print("=== actions OK ===\n")
@@ -35,8 +35,8 @@ def test_functions():
 def test_constants():
     """Las cinco constantes de see() con sus valores (spec 2.6)."""
     print("=== constants ===")
-    esperado = {"NONE": -1, "GROUND": 0, "OBJECT": 1, "ALLY": 2, "ENEMY": 3}
-    assert CONSTANTS == esperado, CONSTANTS
+    expected = {"NONE": -1, "GROUND": 0, "OBJECT": 1, "ALLY": 2, "ENEMY": 3}
+    assert CONSTANTS == expected, CONSTANTS
     print("  OK, 5 constantes:", CONSTANTS)
     print("=== constants OK ===\n")
 
@@ -53,27 +53,27 @@ def test_perceptions():
     assert not (PERCEPTIONS_SELF & PERCEPTIONS_NEAR)
     assert not (PERCEPTIONS_WORLD & PERCEPTIONS_NEAR)
 
-    for nombre in ("health", "enemy_dist", "random", "last_roar", "reserve_here"):
-        assert nombre in PERCEPTIONS, nombre
+    for name in ("health", "enemy_dist", "random", "last_roar", "reserve_here"):
+        assert name in PERCEPTIONS, name
     print("  OK, 31 percepciones (self=10, world=7, near=14)")
     print("=== perceptions OK ===\n")
 
 
-def test_no_solapamiento():
+def test_no_overlap():
     """Ningún nombre pertenece a dos categorías del catálogo."""
     print("=== sin solapamiento ===")
-    grupos = [
+    groups = [
         ("acciones", set(ACTIONS)),
         ("funciones", set(FUNCTIONS)),
         ("constantes", set(CONSTANTS)),
         ("percepciones", set(PERCEPTIONS)),
     ]
-    for i in range(len(grupos)):
-        for j in range(i + 1, len(grupos)):
-            nombre_i, conjunto_i = grupos[i]
-            nombre_j, conjunto_j = grupos[j]
-            repetidos = conjunto_i & conjunto_j
-            assert not repetidos, "%s y %s comparten %r" % (nombre_i, nombre_j, repetidos)
+    for i in range(len(groups)):
+        for j in range(i + 1, len(groups)):
+            name_i, set_i = groups[i]
+            name_j, set_j = groups[j]
+            repeated = set_i & set_j
+            assert not repeated, "%s y %s comparten %r" % (name_i, name_j, repeated)
     print("  OK, categorías disjuntas")
     print("=== sin solapamiento OK ===\n")
 
@@ -93,7 +93,7 @@ def main():
     test_functions()
     test_constants()
     test_perceptions()
-    test_no_solapamiento()
+    test_no_overlap()
     test_readonly()
     print("TODOS LOS TESTS DEL CATÁLOGO OK")
 

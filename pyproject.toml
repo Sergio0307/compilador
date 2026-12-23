@@ -36,10 +36,10 @@ instinct = "cli.main:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["cli*", "lang*", "world*"]
+include = ["cli*", "lang*", "loaders*", "world*"]
 
 [tool.pytest.ini_options]
-testpaths = ["lang", "world"]
+testpaths = ["lang", "loaders", "world"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]

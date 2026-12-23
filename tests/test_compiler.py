@@ -18,7 +18,7 @@ goto start
 """
 
 
-def test_valido():
+def test_valid():
     """Un archivo correcto atraviesa las tres fases y devuelve SpeciesDef."""
     print("=== válido ===")
     sp = compile_species(URUK, "uruk.ins")
@@ -29,7 +29,7 @@ def test_valido():
     print("=== válido OK ===\n")
 
 
-def test_error_lexico():
+def test_lexical_error():
     """El lexer para en el primer carácter inválido -> LexError."""
     print("=== error léxico ===")
     try:
@@ -40,7 +40,7 @@ def test_error_lexico():
     print("=== error léxico OK ===\n")
 
 
-def test_error_sintactico():
+def test_syntax_error():
     """El parser para en la primera línea mal formada -> ParseError."""
     print("=== error sintáctico ===")
     try:
@@ -57,18 +57,18 @@ def test_semantic_errors():
     e1 = SemanticError("falta la clave 'health'", line=3, filename="x.ins")
     e2 = SemanticError("goto a etiqueta inexistente 'volar'", line=9, filename="x.ins")
     exc = SemanticErrors([e1, e2])
-    texto = str(exc)
-    assert "falta la clave 'health'" in texto
-    assert "goto a etiqueta inexistente 'volar'" in texto
+    text = str(exc)
+    assert "falta la clave 'health'" in text
+    assert "goto a etiqueta inexistente 'volar'" in text
     assert exc.errors == [e1, e2]
     print(exc)
     print("=== SemanticErrors OK ===\n")
 
 
 def main():
-    test_valido()
-    test_error_lexico()
-    test_error_sintactico()
+    test_valid()
+    test_lexical_error()
+    test_syntax_error()
     test_semantic_errors()
     print("TODOS LOS TESTS DEL PIPELINE OK")
 

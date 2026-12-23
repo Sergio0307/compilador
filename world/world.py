@@ -105,12 +105,12 @@ class World:
 
     def free_cells(self):
         """Casillas transitables sin criatura viva."""
-        ocupadas = {(c.x, c.y) for c in self.creatures if c.alive}
+        occupied = {(c.x, c.y) for c in self.creatures if c.alive}
         return [
             (x, y)
             for y in range(self.terrain.height)
             for x in range(self.terrain.width)
-            if self.terrain.is_walkable(x, y) and (x, y) not in ocupadas
+            if self.terrain.is_walkable(x, y) and (x, y) not in occupied
         ]
 
     def creature_at(self, x, y):
@@ -131,24 +131,34 @@ class World:
     def run_round(self):
         """Una ronda: cada criatura viva hace su turno, en orden sorteado al azar.
 
-        Al cerrar la ronda avanzan el tick y caducan los rugidos viejos.
+        Al cerrar la ronda (después de todos los turnos) toda criatura viva
+        pierde 1 de vida y gana 1 de edad; mueren las agotadas o viejas.
+        Avanzan el tick y caducan los rugidos viejos.
         Devuelve la lista de criaturas vivas.
         """
-        vivos = [c for c in self.creatures if c.alive]
-        self.random.shuffle(vivos)  # spec 2.7.1: orden aleatorio cada tick
-        for creature in vivos:
+        living = [c for c in self.creatures if c.alive]
+        self.random.shuffle(living)  # spec 2.7.1: orden aleatorio cada tick
+        for creature in living:
+            if not creature.alive:  # pudo morir antes de su turno
+                continue
             try:
                 self.interpreter.run_turn(creature, self)
             except RuntimeFault as fault:
                 self.kill(creature, f"ictus: {fault.message}")
+
+        for creature in self.creatures:
             if creature.alive:
                 creature.age += 1
                 creature.health -= 1
-                if creature.health <= 0:
-                    creature.health = 0
-                    self.kill(creature, "agotamiento")
-                if creature.age >= creature.lifespan:
-                    self.kill(creature, "vejez")
+        for creature in self.creatures:
+            if not creature.alive:
+                continue
+            if creature.health <= 0:
+                creature.health = 0
+                self.kill(creature, "agotamiento")
+            if creature.alive and creature.age >= creature.lifespan:
+                self.kill(creature, "vejez")
+
         self.tick += 1
         self.roars = [r for r in self.roars if r[0] >= self.tick - 1]
         return [c for c in self.creatures if c.alive]

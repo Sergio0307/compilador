@@ -110,7 +110,7 @@ def expect_fault(body, fragment):
 # Tests
 # --------------------------------------------------------------------------
 
-def test_registro_acciones():
+def test_action_registry():
     """Las 7 acciones del catálogo tienen su clase registrada."""
     print("=== registro de acciones ===")
     assert len(ACTIONS) == 7 and len(ACTION_BY_NAME) == 7
@@ -121,7 +121,7 @@ def test_registro_acciones():
     print("=== registro de acciones OK ===\n")
 
 
-def test_turno_accion():
+def test_action_turn():
     """Una acción consume el turno; el pc avanza a la instrucción siguiente."""
     print("=== turno con acción ===")
     _, execution, world = run_turns("move(1, 0, 2)\ngoto start\n")
@@ -147,11 +147,11 @@ def test_wait():
     creature, execution = make_creature("wait(3)\n")
     world = FakeWorld()
     interp = Interpreter()
-    dormidos = []
+    sleeping = []
     for _ in range(3):
         interp.run_turn(creature, world)
-        dormidos.append(execution.waiting)
-    assert dormidos == [2, 1, 0], dormidos
+        sleeping.append(execution.waiting)
+    assert sleeping == [2, 1, 0], sleeping
     # dormir no gasta snapshot: solo el primer turno actualizó percepciones
     assert world.update_count == 1, world.update_count
     # el cuarto turno despierta y vuelve a ejecutar wait
@@ -162,7 +162,7 @@ def test_wait():
     print("=== wait OK ===\n")
 
 
-def test_presupuesto_100():
+def test_instruction_budget_100():
     """Sin acción, el turno corta a las 100 líneas."""
     print("=== tope de 100 líneas ===")
     _, execution, world = run_turns("n = 0\nloop:\nn = n + 1\ngoto loop\n")
@@ -172,7 +172,7 @@ def test_presupuesto_100():
     print("=== tope de 100 líneas OK ===\n")
 
 
-def test_wrap_mismo_turno():
+def test_wrap_same_turn():
     """Al llegar al final del archivo vuelve a start en el MISMO turno."""
     print("=== wrap en el mismo turno ===")
     _, _, world = run_turns('say("a")\n')
@@ -182,7 +182,7 @@ def test_wrap_mismo_turno():
     print("=== wrap en el mismo turno OK ===\n")
 
 
-def test_memoria_entre_turnos():
+def test_memory_across_turns():
     """Las variables propias persisten: el turno 2 lee lo que dejó el 1."""
     print("=== memoria entre turnos ===")
     body = ("count = 0\n"
@@ -200,7 +200,7 @@ def test_memoria_entre_turnos():
     print("=== memoria entre turnos OK ===\n")
 
 
-def test_see_constantes():
+def test_see_constants():
     """see() y las constantes (GROUND) se resuelven y comparan bien."""
     print("=== see y constantes ===")
     world = FakeWorld()
@@ -215,7 +215,7 @@ def test_see_constantes():
     print("=== see y constantes OK ===\n")
 
 
-def test_name_funcion():
+def test_name_function():
     """name() se resuelve dentro de una expresión y compara texto."""
     print("=== función name ===")
     world = FakeWorld()
@@ -230,7 +230,7 @@ def test_name_funcion():
     print("=== función name OK ===\n")
 
 
-def test_percepcion():
+def test_perception():
     """Las percepciones se leen desde el snapshot del mundo."""
     print("=== percepción ===")
     world = FakeWorld()
@@ -244,22 +244,22 @@ def test_percepcion():
     print("=== percepción OK ===\n")
 
 
-def test_resto_acciones():
+def test_other_actions():
     """attack, consume y reproduce aplican con sus direcciones."""
     print("=== attack / consume / reproduce ===")
     _, _, world = run_turns(
         "attack(1, -1, 5)\nconsume(0, 0, 3, 4)\nreproduce(-1, 0, 20)\n",
         turns=3,
     )
-    for esperado in (("attack", 1, -1, 5),
+    for expected in (("attack", 1, -1, 5),
                      ("consume", 0, 0, 3, 4),
                      ("reproduce", -1, 0, 20)):
-        assert esperado in world.calls, (esperado, world.calls)
+        assert expected in world.calls, (expected, world.calls)
     print("  OK:", [c for c in world.calls if c[0] != "see"])
     print("=== attack / consume / reproduce OK ===\n")
 
 
-def test_roar_say_aceptan_numeros():
+def test_roar_say_accept_numbers():
     """roar y say aceptan cualquier valor, incluidos números."""
     print("=== roar/say con números ===")
     _, _, world = run_turns("say(7)\nroar(42)\n")
@@ -269,7 +269,7 @@ def test_roar_say_aceptan_numeros():
     print("=== roar/say con números OK ===\n")
 
 
-def test_truthiness_logica():
+def test_logical_truthiness():
     """and/or/not normalizan a 0/1 con la noción de verdad."""
     print("=== lógica ===")
     _, execution, world = run_turns(
@@ -283,10 +283,10 @@ def test_truthiness_logica():
     print("=== lógica OK ===\n")
 
 
-def test_errores_runtime():
+def test_runtime_errors():
     """Los errores de ejecución lanzan RuntimeFault con su fragmento."""
     print("=== errores en tiempo de ejecución ===")
-    casos = [
+    cases = [
         ("z = 1 / 0\n",              "división por cero"),
         ("if foo > 0 goto start\n",  "antes de asignarse"),
         ("move(2, 0, 1)\n",          "dirección fuera de rango"),
@@ -294,12 +294,12 @@ def test_errores_runtime():
         ('move("a", 0, 1)\n',        "se esperaba un número"),
         ('if 1 == "a" goto start\n', "'==' a número y texto"),
     ]
-    for body, fragment in casos:
+    for body, fragment in cases:
         expect_fault(body, fragment)
     print("=== errores en tiempo de ejecución OK ===\n")
 
 
-def test_error_con_linea():
+def test_error_with_line():
     """El error de ejecución reporta la línea del código."""
     print("=== línea del error ===")
     e = expect_fault("z = 1 / 0\n", "división por cero")
@@ -308,7 +308,7 @@ def test_error_con_linea():
     print("=== línea del error OK ===\n")
 
 
-def test_programa_vacio():
+def test_empty_program():
     """'start:' sin instrucciones: el guard corta el turno sin crashear."""
     print("=== programa vacío ===")
     creature, execution = make_creature("")
@@ -321,22 +321,22 @@ def test_programa_vacio():
 
 
 def main():
-    test_registro_acciones()
-    test_turno_accion()
+    test_action_registry()
+    test_action_turn()
     test_say_no_consume()
     test_wait()
-    test_presupuesto_100()
-    test_wrap_mismo_turno()
-    test_memoria_entre_turnos()
-    test_see_constantes()
-    test_name_funcion()
-    test_percepcion()
-    test_resto_acciones()
-    test_roar_say_aceptan_numeros()
-    test_truthiness_logica()
-    test_errores_runtime()
-    test_error_con_linea()
-    test_programa_vacio()
+    test_instruction_budget_100()
+    test_wrap_same_turn()
+    test_memory_across_turns()
+    test_see_constants()
+    test_name_function()
+    test_perception()
+    test_other_actions()
+    test_roar_say_accept_numbers()
+    test_logical_truthiness()
+    test_runtime_errors()
+    test_error_with_line()
+    test_empty_program()
     print("TODOS LOS TESTS DEL INTÉRPRETE OK")
 
 

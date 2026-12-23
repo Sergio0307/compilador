@@ -67,7 +67,7 @@ def test_base():
 def test_primary():
     """parse_primary: numeros, strings, identificadores, parentesis."""
     print("=== parse_primary ===")
-    casos = [
+    cases = [
         ("42",         "Number(value=42, line=1, col=1)"),
         ('"hola"',     "String(value='hola', line=1, col=1)"),
         ("health",     "Identifier(name='health', line=1, col=1)"),
@@ -86,20 +86,20 @@ def test_primary():
                        "right=Number(value=1, line=1, col=12), line=1, col=10)], line=1, col=1)"),
         ("f()",        "Call(name='f', args=[], line=1, col=1)"),
     ]
-    for src, esperado in casos:
+    for src, expected in cases:
         tokens = Lexer(src + "\n", "test.ins").tokenize()
         p = Parser(tokens, "test.ins")
         expr = p.parse_primary()
         print("  %-12r -> %s" % (src, expr))
-        assert str(expr) == esperado, \
-            "esperado %r, obtenido %r" % (esperado, str(expr))
+        assert str(expr) == expected, \
+            "esperado %r, obtenido %r" % (expected, str(expr))
     print("=== parse_primary OK ===\n")
 
 
 def test_unary():
     """parse_unary: -x y apilamiento del menos unario."""
     print("=== parse_unary ===")
-    casos = [
+    cases = [
         ("-42",     "UnaryOp(op='-', operand=Number(value=42, line=1, col=2), line=1, col=1)"),
         ("--5",     "UnaryOp(op='-', operand=UnaryOp(op='-', "
                     "operand=Number(value=5, line=1, col=3), line=1, col=2), line=1, col=1)"),
@@ -107,13 +107,13 @@ def test_unary():
         ("-random", "UnaryOp(op='-', operand=Identifier(name='random', line=1, col=2), line=1, col=1)"),
         ("42",      "Number(value=42, line=1, col=1)"),
     ]
-    for src, esperado in casos:
+    for src, expected in cases:
         tokens = Lexer(src + "\n", "test.ins").tokenize()
         p = Parser(tokens, "test.ins")
         expr = p.parse_unary()
         print("  %-12r -> %s" % (src, expr))
-        assert str(expr) == esperado, \
-            "esperado %r, obtenido %r" % (esperado, str(expr))
+        assert str(expr) == expected, \
+            "esperado %r, obtenido %r" % (expected, str(expr))
 
     # '-' solo debe fallar
     print("  %-12r -> debe fallar" % "-")
@@ -131,7 +131,7 @@ def test_unary():
 def test_not():
     """'not' esta entre 'and' y las comparaciones (estilo Python)."""
     print("=== parse_not ===")
-    casos = [
+    cases = [
         ("not scared",
                     "UnaryOp(op='not', operand=Identifier(name='scared', line=1, col=5), line=1, col=1)"),
         ("not not x",
@@ -148,13 +148,13 @@ def test_not():
                     "operand=Identifier(name='a', line=1, col=5), line=1, col=1), "
                     "right=Identifier(name='b', line=1, col=11), line=1, col=7)"),
     ]
-    for src, esperado in casos:
+    for src, expected in cases:
         tokens = Lexer(src + "\n", "test.ins").tokenize()
         p = Parser(tokens, "test.ins")
         expr = p.parse_expression()
         print("  %-14r -> %s" % (src, expr))
-        assert str(expr) == esperado, \
-            "esperado %r, obtenido %r" % (esperado, str(expr))
+        assert str(expr) == expected, \
+            "esperado %r, obtenido %r" % (expected, str(expr))
 
     # 'not' solo debe fallar
     print("  %-14r -> debe fallar" % "not")
@@ -172,7 +172,7 @@ def test_not():
 def test_precedence():
     """Cadena completa: or -> and -> comparaciones -> + - -> * / % -> unary."""
     print("=== parse_expression (precedencia) ===")
-    casos = [
+    cases = [
         # * / % por encima de + -
         ("1 + 2 * 3",
          "BinaryOp(op='+', left=Number(value=1, line=1, col=1), right=BinaryOp(op='*', "
@@ -229,13 +229,13 @@ def test_precedence():
          "BinaryOp(op='-', left=BinaryOp(op='%', left=Identifier(name='random', line=1, col=1), "
          "right=Number(value=3, line=1, col=10), line=1, col=8), right=Number(value=1, line=1, col=14), line=1, col=12)"),
     ]
-    for src, esperado in casos:
+    for src, expected in cases:
         tokens = Lexer(src + "\n", "test.ins").tokenize()
         p = Parser(tokens, "test.ins")
         expr = p.parse_expression()
         print("  %-16r -> %s" % (src, expr))
-        assert str(expr) == esperado, \
-            "esperado %r, obtenido %r" % (esperado, str(expr))
+        assert str(expr) == expected, \
+            "esperado %r, obtenido %r" % (expected, str(expr))
     print("=== parse_expression OK ===\n")
 
 
@@ -282,7 +282,7 @@ def test_header():
     print("   OK, forma aceptada (fase 3 decide el rango)")
 
     # 4. errores: (fuente, fragmento que debe aparecer en el mensaje)
-    casos = [
+    cases = [
         ("faction isengard\nstart:\n", "primera línea de la cabecera"),
         ("start:\n",                   "primera línea no vacía"),
         ("creature\nstart:\n",         "se esperaba un valor"),
@@ -294,15 +294,15 @@ def test_header():
         ("creature Uruk\n",            "falta la etiqueta"),
         ("",                           "falta la etiqueta"),
     ]
-    for src, esperado in casos:
+    for src, expected in cases:
         print("  %-42r -> debe fallar" % src)
         p = Parser(Lexer(src, "test.ins").tokenize(), "test.ins")
         try:
             p.parse_header()
             raise AssertionError("debio fallar: %r" % src)
         except ParseError as e:
-            assert esperado.lower() in str(e).lower(), \
-                "esperaba %r en el mensaje, obtenido %r" % (esperado, str(e))
+            assert expected.lower() in str(e).lower(), \
+                "esperaba %r en el mensaje, obtenido %r" % (expected, str(e))
             print("     OK, ParseError:", e)
 
     print("=== parse_header OK ===\n")
@@ -317,7 +317,7 @@ def test_statement():
         return p, p.parse_statement()
 
     # 1. formas válidas -> nodo AST esperado
-    casos = [
+    cases = [
         ("wander:", "Label(name='wander', line=1, col=1)"),
         ("start:",  "Label(name='start', line=1, col=1)"),
         ("goto start", "Goto(label='start', line=1, col=1)"),
@@ -343,17 +343,17 @@ def test_statement():
          "UnaryOp(op='-', operand=Identifier(name='enemy_dy', line=1, col=18), line=1, col=17), "
          "Number(value=3, line=1, col=28)], line=1, col=1)"),
     ]
-    for src, esperado in casos:
+    for src, expected in cases:
         p, node = parse(src)
         print("  %-38r -> %s" % (src, node))
-        assert str(node) == esperado, \
-            "esperado %r, obtenido %r" % (esperado, str(node))
+        assert str(node) == expected, \
+            "esperado %r, obtenido %r" % (expected, str(node))
         # la línea se consume entera: quedamos en EOF
         assert p.peek().type == TokenType.EOF, "no consumió el NEWLINE final"
     print("   OK, formas válidas\n")
 
     # 2. errores: (fuente, fragmento del mensaje)
-    casos_error = [
+    error_cases = [
         ("foo + 1",           "línea no válida"),
         ("goto 5",            "nombre de una etiqueta"),
         ("goto",              "nombre de una etiqueta"),
@@ -365,15 +365,15 @@ def test_statement():
         ("goto start + 1",    "fin de línea"),
         ("2 + 3",             "instrucción"),
     ]
-    for src, esperado in casos_error:
+    for src, expected in error_cases:
         print("  %-38r -> debe fallar" % src)
         p = Parser(Lexer(src + "\n", "test.ins").tokenize(), "test.ins")
         try:
             p.parse_statement()
             raise AssertionError("debio fallar: %r" % src)
         except ParseError as e:
-            assert esperado.lower() in str(e).lower(), \
-                "esperaba %r en el mensaje, obtenido %r" % (esperado, str(e))
+            assert expected.lower() in str(e).lower(), \
+                "esperaba %r en el mensaje, obtenido %r" % (expected, str(e))
             print("     OK, ParseError:", e)
 
     print("=== parse_statement OK ===\n")
@@ -450,31 +450,31 @@ goto start
     print("  OK, mini con dos bloques")
 
     # 3. solo la etiqueta start, sin instrucciones
-    solo = """creature Solo
+    only_start = """creature Solo
 faction f
 health 1
 vision 1
 lifespan 1
 start:
 """
-    sp = Parser(Lexer(solo, "solo.ins").tokenize(), "solo.ins").parse_species()
+    sp = Parser(Lexer(only_start, "solo.ins").tokenize(), "solo.ins").parse_species()
     assert sp.blocks["start"].instructions == []
     print("  OK, solo start:")
 
     # 4. claves faltantes: el parser no falla, deja '' / 0 (fase 3 decide)
-    sin_faction = """creature X
+    without_faction = """creature X
 health 5
 start:
 wait(1)
 """
-    sp = Parser(Lexer(sin_faction, "x.ins").tokenize(), "x.ins").parse_species()
+    sp = Parser(Lexer(without_faction, "x.ins").tokenize(), "x.ins").parse_species()
     assert sp.faction == ""
     assert sp.lifespan == 0
     assert sp.vision == 0
     print("  OK, claves faltantes -> '' / 0 (los completa fase 3)")
 
     # 5. líneas en blanco en el cuerpo: se saltan
-    con_blancos = """creature B
+    with_blank_lines = """creature B
 faction f
 health 1
 vision 1
@@ -485,7 +485,7 @@ wait(1)
 
 goto start
 """
-    sp = Parser(Lexer(con_blancos, "b.ins").tokenize(), "b.ins").parse_species()
+    sp = Parser(Lexer(with_blank_lines, "b.ins").tokenize(), "b.ins").parse_species()
     assert len(sp.blocks["start"].instructions) == 2
     print("  OK, líneas en blanco en el cuerpo")
 
@@ -508,7 +508,7 @@ goto start
         print("  OK, duplicada no consecutiva:", e)
 
     # 7. etiqueta duplicada consecutiva (la misma, seguida)
-    cons = """creature C
+    consecutive_dup = """creature C
 faction f
 health 1
 vision 1
@@ -519,7 +519,7 @@ wander:
 goto start
 """
     try:
-        Parser(Lexer(cons, "c.ins").tokenize(), "c.ins").parse_species()
+        Parser(Lexer(consecutive_dup, "c.ins").tokenize(), "c.ins").parse_species()
         raise AssertionError("etiqueta duplicada consecutiva no detectada")
     except ParseError as e:
         assert "duplicada" in str(e).lower()

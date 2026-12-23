@@ -52,24 +52,24 @@ class SemanticAnalyzer:
     def _check_header(self, species):
         """Valida las cinco claves obligatorias, duplicadas, desconocidas,
         tipo (nombre/número) y rango. Acumula todos los fallos."""
-        vistos = {}   # clave -> (valor, línea)
+        seen = {}   # clave -> (valor, línea)
         for key, value, line in species.header:
             if key not in HEADER_KEYS:
                 self.error(f"clave de cabecera desconocida '{key}'", line=line, code="E_SEM_003")
                 continue
-            if key in vistos:
+            if key in seen:
                 self.error(f"clave de cabecera duplicada '{key}'", line=line, code="E_SEM_002")
                 continue
-            vistos[key] = (value, line)
+            seen[key] = (value, line)
 
         # Faltantes: rechazo (decisión A). Sin línea propia, se reportan
         # en la línea de 'creature' (primera línea de la cabecera).
         for key in HEADER_KEYS:
-            if key not in vistos:
+            if key not in seen:
                 self.error(f"falta la clave obligatoria '{key}'", line=species.line, code="E_SEM_001")
 
         # Tipo y rango de cada clave presente
-        for key, (value, line) in vistos.items():
+        for key, (value, line) in seen.items():
             spec = HEADER_KEYS[key]
             if spec["kind"] == "name":
                 if self._is_number(value):
@@ -98,11 +98,11 @@ class SemanticAnalyzer:
         labels = set(species.blocks)
         for block in species.blocks.values():
             for instr in block.instructions:
-                destino = getattr(instr, "label", None)
-                if destino is not None and destino not in labels:
+                destination = getattr(instr, "label", None)
+                if destination is not None and destination not in labels:
                     self.error(
                         f"en el bloque '{block.label}': goto a etiqueta "
-                        f"inexistente '{destino}'",
+                        f"inexistente '{destination}'",
                         line=instr.line,
                         code="E_SEM_005",
                     )
@@ -121,9 +121,9 @@ class SemanticAnalyzer:
         for block in species.blocks.values():
             for instr in block.instructions:
                 if isinstance(instr, Assign) and instr.name in READONLY:
-                    tipo = "constante" if instr.name in CONSTANTS else "percepción"
+                    kind = "constante" if instr.name in CONSTANTS else "percepción"
                     self.error(
-                        f"no se puede asignar a la {tipo} '{instr.name}'",
+                        f"no se puede asignar a la {kind} '{instr.name}'",
                         line=instr.line,
                         code="E_SEM_006",
                     )
@@ -165,10 +165,10 @@ class SemanticAnalyzer:
     def _check_action(self, call):
         """Una acción debe existir en ACTIONS y traer su aridad exacta."""
         if call.name in ACTIONS:
-            esperados = ACTIONS[call.name]
-            if len(call.args) != esperados:
+            expected = ACTIONS[call.name]
+            if len(call.args) != expected:
                 self.error(
-                    f"la acción '{call.name}' espera {esperados} argumentos, "
+                    f"la acción '{call.name}' espera {expected} argumentos, "
                     f"se encontraron {len(call.args)}",
                     line=call.line,
                     code="E_SEM_007",
@@ -185,10 +185,10 @@ class SemanticAnalyzer:
     def _check_function(self, call):
         """Una función debe existir en FUNCTIONS y traer su aridad exacta."""
         if call.name in FUNCTIONS:
-            esperados = FUNCTIONS[call.name]
-            if len(call.args) != esperados:
+            expected = FUNCTIONS[call.name]
+            if len(call.args) != expected:
                 self.error(
-                    f"la función '{call.name}' espera {esperados} argumentos, "
+                    f"la función '{call.name}' espera {expected} argumentos, "
                     f"se encontraron {len(call.args)}",
                     line=call.line,
                     code="E_SEM_007",

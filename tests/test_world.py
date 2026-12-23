@@ -7,12 +7,12 @@ from lang.catalog import CONSTANTS
 from world.world import World
 
 
-def compilar(body="", **cabecera):
+def compile_creature(body="", **header_overrides):
     """Compila un .ins de prueba con cabecera por defecto (fusiona kwargs)."""
-    cab = {"creature": "Uruk", "faction": "isengard", "health": 10,
+    header = {"creature": "Uruk", "faction": "isengard", "health": 10,
            "vision": 3, "lifespan": 100}
-    cab.update(cabecera)
-    src = "".join(f"{k} {v}\n" for k, v in cab.items()) + "start:\n" + body
+    header.update(header_overrides)
+    src = "".join(f"{k} {v}\n" for k, v in header.items()) + "start:\n" + body
     return compile_species(src, "t.ins")
 
 
@@ -20,15 +20,15 @@ def compilar(body="", **cabecera):
 # Población y terreno
 # --------------------------------------------------------------------------
 
-def test_nacimiento():
+def test_birth():
     """add_creature y free_cells: la ocupada desaparece de las libres."""
     print("=== nacimiento ===")
     w = World(10, 10)
-    c = w.add_creature(compilar(), 5, 5)
+    c = w.add_creature(compile_creature(), 5, 5)
     assert (c.x, c.y) == (5, 5) and c.health == 10 and c.alive
-    libres = w.free_cells()
-    assert (5, 5) not in libres and (6, 5) in libres
-    assert len(libres) == 99, len(libres)
+    free = w.free_cells()
+    assert (5, 5) not in free and (6, 5) in free
+    assert len(free) == 99, len(free)
     print("  OK, criatura nacida y casilla ocupada fuera de libres")
     print("=== nacimiento OK ===\n")
 
@@ -37,16 +37,16 @@ def test_move():
     """move se para en roca, en el borde y contra otra criatura."""
     print("=== move ===")
     w = World(10, 10)
-    c = w.add_creature(compilar(), 5, 5)
+    c = w.add_creature(compile_creature(), 5, 5)
     w.terrain.add_rock(7, 5)
     w.move(c, 1, 0, 5)
     assert (c.x, c.y) == (6, 5), (c.x, c.y)          # roca en 7,5
     w.move(c, -1, 0, 99)
     assert (c.x, c.y) == (0, 5), (c.x, c.y)          # borde: fuera es roca
-    otra = w.add_creature(compilar(), 2, 5)
+    other = w.add_creature(compile_creature(), 2, 5)
     w.move(c, 1, 0, 5)
     assert (c.x, c.y) == (1, 5), (c.x, c.y)          # otra criatura
-    assert (otra.x, otra.y) == (2, 5)
+    assert (other.x, other.y) == (2, 5)
     print("  OK, roca, borde y criatura detienen el avance")
     print("=== move OK ===\n")
 
@@ -59,16 +59,16 @@ def test_attack():
     """attack daña, mata, falla al aire y en (0,0) golpea la casilla propia."""
     print("=== attack ===")
     w = World(10, 10)
-    a = w.add_creature(compilar(), 5, 5)
-    b = w.add_creature(compilar(creature="Orc", faction="mordor"), 6, 5)
+    a = w.add_creature(compile_creature(), 5, 5)
+    b = w.add_creature(compile_creature(creature="Orc", faction="mordor"), 6, 5)
     w.attack(a, 1, 0, 4)
     assert b.health == 6 and b.alive, b.health
     w.attack(a, 1, 0, 100)
     assert not b.alive and "ataque" in b.death_reason
     assert b.health == 0
-    otro = w.add_creature(compilar(), 5, 7)
-    w.attack(otro, 1, 0, 5)                          # golpe al aire
-    assert otro.health == 10
+    other_creature = w.add_creature(compile_creature(), 5, 7)
+    w.attack(other_creature, 1, 0, 5)                          # golpe al aire
+    assert other_creature.health == 10
     w.attack(a, 0, 0, 3)                             # (0,0) = daña el terreno bajo la criatura, no a la criatura
     assert a.health == 10, a.health                  # la propia criatura no se daña a sí misma
     print("  OK, daña, mata, falla al aire y (0,0) es la casilla propia")
@@ -79,8 +79,8 @@ def test_consume():
     """consume daña como attack y cura al atacante con clamp a max."""
     print("=== consume ===")
     w = World(10, 10)
-    a = w.add_creature(compilar(), 5, 5)
-    b = w.add_creature(compilar(creature="Orc", faction="mordor"), 6, 5)
+    a = w.add_creature(compile_creature(), 5, 5)
+    b = w.add_creature(compile_creature(creature="Orc", faction="mordor"), 6, 5)
     a.health = 7
     w.consume(a, 1, 0, 4, 99)
     assert b.health == 6, b.health
@@ -96,20 +96,20 @@ def test_reproduce():
     """reproduce: la madre debe tener más vida que `health`, la pierde y la cría nace con `health`."""
     print("=== reproduce ===")
     w = World(10, 10)
-    padre = w.add_creature(compilar(), 5, 5)  # health 10
-    w.reproduce(padre, 1, 0, 5)               # 10 > 5: nace, padre baja a 5
+    parent = w.add_creature(compile_creature(), 5, 5)  # health 10
+    w.reproduce(parent, 1, 0, 5)               # 10 > 5: nace, padre baja a 5
     assert len(w.creatures) == 2, len(w.creatures)
-    hijo = w.creature_at(6, 5)
-    assert hijo is not None and hijo is not padre
-    assert hijo.health == 5                   # nace con health, sin tope
-    assert hijo.age == 0
-    assert hijo.execution is not padre.execution
-    assert hijo.execution.program is padre.execution.program  # mismo .ins
-    assert padre.health == 5                  # la madre perdió 5
-    w.reproduce(padre, 1, 0, 5)               # 5 <= 5: aborto natural (casilla ocupada también)
+    child = w.creature_at(6, 5)
+    assert child is not None and child is not parent
+    assert child.health == 5                   # nace con health, sin tope
+    assert child.age == 0
+    assert child.execution is not parent.execution
+    assert child.execution.program is parent.execution.program  # mismo .ins
+    assert parent.health == 5                  # la madre perdió 5
+    w.reproduce(parent, 1, 0, 5)               # 5 <= 5: aborto natural (casilla ocupada también)
     assert len(w.creatures) == 2, len(w.creatures)
     w.terrain.add_rock(5, 6)
-    w.reproduce(padre, 0, 1, 5)               # casilla de roca
+    w.reproduce(parent, 0, 1, 5)               # casilla de roca
     assert len(w.creatures) == 2, len(w.creatures)
     print("  OK, nace con health, madre pierde vida, no nace en ocupada o roca")
     print("=== reproduce OK ===\n")
@@ -119,11 +119,11 @@ def test_reproduce():
 # Rondas: edad, vejez, ictus
 # --------------------------------------------------------------------------
 
-def test_vejez():
+def test_old_age():
     """age +1 por ronda; al llegar a lifespan muere de vejez."""
     print("=== vejez ===")
     w = World(10, 10)
-    c = w.add_creature(compilar(lifespan=2), 5, 5)
+    c = w.add_creature(compile_creature(lifespan=2), 5, 5)
     w.run_round()
     assert c.alive and c.age == 1, c.age
     w.run_round()
@@ -133,11 +133,54 @@ def test_vejez():
     print("=== vejez OK ===\n")
 
 
+def test_end_of_tick_after_all_turns():
+    """La vida/edad se descuentan tras todos los turnos: A sigue viva cuando B actúa."""
+    w = World(10, 10)
+    a = w.add_creature(compile_creature(health=1), 0, 0)
+    b = w.add_creature(compile_creature(creature="B", body='say(total_allies)\nwait(1)\n'), 5, 5)
+    w.random.shuffle = lambda seq: None    # orden fijo: A primero, B después
+    w.run_round()
+    # B vio a A viva durante su turno; al final del tick A muere por agotamiento
+    assert ("dice", 0, "B", 1) in w.log, w.log
+    assert not a.alive and a.death_reason == "agotamiento"
+    assert b.alive and b.health == 9 and b.age == 1
+
+
+def test_dead_creature_does_not_act():
+    """Si una criatura muere antes de su turno, no ejecuta su programa."""
+    w = World(10, 10)
+    killer = w.add_creature(
+        compile_creature(creature="K", body="attack(1, 0, 50)\nwait(1)\n"), 0, 0
+    )
+    victim = w.add_creature(
+        compile_creature(creature="V", faction="otra", health=1, body='say("actuó")\nwait(1)\n'),
+        1, 0,
+    )
+    w.random.shuffle = lambda seq: None    # orden fijo: K primero, V después
+    w.run_round()
+    assert not victim.alive and "ataque de K" in victim.death_reason
+    assert not any(e[0] == "dice" and e[2] == "V" for e in w.log), w.log
+    assert killer.alive
+
+
+def test_newborn_receives_end_of_tick():
+    """La cría no actúa en su tick de nacimiento, pero sí recibe el cierre del tick."""
+    w = World(10, 10)
+    mother = w.add_creature(
+        compile_creature(health=10, body="reproduce(1, 0, 5)\nwait(1)\n"), 5, 5
+    )
+    w.run_round()
+    daughter = w.creature_at(6, 5)
+    assert daughter is not None and daughter is not mother
+    assert mother.health == 4 and mother.age == 1
+    assert daughter.health == 4 and daughter.age == 1
+
+
 def test_ictus():
     """Un RuntimeFault mata al bicho con reason 'ictus' y va al log."""
     print("=== ictus ===")
     w = World(10, 10)
-    c = w.add_creature(compilar("z = 1 / 0\n"), 5, 5)
+    c = w.add_creature(compile_creature("z = 1 / 0\n"), 5, 5)
     w.run_round()
     assert not c.alive, "debía morir de ictus"
     assert "ictus" in c.death_reason and "cero" in c.death_reason
@@ -146,11 +189,11 @@ def test_ictus():
     print("=== ictus OK ===\n")
 
 
-def test_e2e_rondas():
+def test_e2e_rounds():
     """Especie que camina al este cada ronda y muere a los 3 ticks."""
     print("=== e2e en rondas ===")
     w = World(10, 10, seed=1)
-    c = w.add_creature(compilar("move(1, 0, 1)\ngoto start\n", lifespan=3), 0, 0)
+    c = w.add_creature(compile_creature("move(1, 0, 1)\ngoto start\n", lifespan=3), 0, 0)
     w.run_round()
     assert (c.x, c.y) == (1, 0) and c.age == 1, (c.x, c.age)
     w.run_round()
@@ -168,7 +211,7 @@ def test_log_say():
     """say no toca el mundo pero queda en el log con su tick."""
     print("=== log de say ===")
     w = World(10, 10)
-    w.add_creature(compilar('say("hola")\nwait(1)\n'), 5, 5)
+    w.add_creature(compile_creature('say("hola")\nwait(1)\n'), 5, 5)
     w.run_round()
     assert ("dice", 0, "Uruk", "hola") in w.log, w.log
     print("  OK:", ("dice", 0, "Uruk", "hola"))
@@ -179,13 +222,13 @@ def test_log_say():
 # Percepciones
 # --------------------------------------------------------------------------
 
-def test_percepciones():
+def test_perceptions():
     """El snapshot rellena yo/mundo y se congela hasta el siguiente turno."""
     print("=== percepciones ===")
     w = World(10, 10, seed=42)
-    a = w.add_creature(compilar(vision=2), 5, 5)
-    w.add_creature(compilar(), 9, 9)                              # aliada
-    w.add_creature(compilar(creature="Orc", faction="mordor"), 6, 5)
+    a = w.add_creature(compile_creature(vision=2), 5, 5)
+    w.add_creature(compile_creature(), 9, 9)                              # aliada
+    w.add_creature(compile_creature(creature="Orc", faction="mordor"), 6, 5)
     w.terrain.set_reserve(5, 5, 7)
     w.update_perceptions(a)
     p = a.perceptions
@@ -207,9 +250,9 @@ def test_near():
     """Conteos y dist/dx/dy en el radio; -1/0/0 cuando no hay nadie."""
     print("=== percepciones cerca ===")
     w = World(10, 10)
-    a = w.add_creature(compilar(vision=3), 5, 5)
-    w.add_creature(compilar(creature="Orc", faction="mordor"), 8, 5)   # dist 3
-    w.add_creature(compilar(creature="Orc2", faction="mordor"), 5, 9)  # dist 4
+    a = w.add_creature(compile_creature(vision=3), 5, 5)
+    w.add_creature(compile_creature(creature="Orc", faction="mordor"), 8, 5)   # dist 3
+    w.add_creature(compile_creature(creature="Orc2", faction="mordor"), 5, 9)  # dist 4
     w.terrain.add_rock(6, 6)
     w.update_perceptions(a)
     p = a.perceptions
@@ -220,13 +263,13 @@ def test_near():
     assert p["allies_near"] == 0
     assert (p["ally_dist"], p["ally_dx"], p["ally_dy"]) == (-1, 0, 0)
 
-    solo = World(10, 10)
-    bicho = solo.add_creature(compilar(vision=3), 5, 5)
-    solo.update_perceptions(bicho)
-    assert solo.perception(bicho, "enemy_dist") == -1
-    assert solo.perception(bicho, "object_dist") == -1
-    assert solo.perception(bicho, "enemies_near") == 0
-    assert solo.perception(bicho, "objects_near") == 0
+    world_only = World(10, 10)
+    creature = world_only.add_creature(compile_creature(vision=3), 5, 5)
+    world_only.update_perceptions(creature)
+    assert world_only.perception(creature, "enemy_dist") == -1
+    assert world_only.perception(creature, "object_dist") == -1
+    assert world_only.perception(creature, "enemies_near") == 0
+    assert world_only.perception(creature, "objects_near") == 0
     print("  OK, radio cuadrado y ausentes con dist -1")
     print("=== percepciones cerca OK ===\n")
 
@@ -235,13 +278,13 @@ def test_near():
 # see / name / roar
 # --------------------------------------------------------------------------
 
-def test_see_nombre():
+def test_see_name():
     """see/name con coords absolutas, prioridad y el borde como roca."""
     print("=== see y name ===")
     w = World(10, 10)
-    a = w.add_creature(compilar(vision=3), 5, 5)
-    w.add_creature(compilar(), 4, 5)                            # aliada
-    w.add_creature(compilar(creature="Orc", faction="mordor"), 7, 5)
+    a = w.add_creature(compile_creature(vision=3), 5, 5)
+    w.add_creature(compile_creature(), 4, 5)                            # aliada
+    w.add_creature(compile_creature(creature="Orc", faction="mordor"), 7, 5)
     w.terrain.add_rock(6, 7)
     assert w.see(a, 4, 5) == CONSTANTS["ALLY"]
     assert w.see(a, 7, 5) == CONSTANTS["ENEMY"]
@@ -254,9 +297,9 @@ def test_see_nombre():
     assert w.name_at(a, 5, 6) == "."              # terreno suelo por defecto
     assert w.see(a, 5, 9) == CONSTANTS["NONE"]     # dist 4 > vision 3
     assert w.name_at(a, 5, 9) == ""
-    borde = w.add_creature(compilar(vision=3), 1, 5)
-    assert w.see(borde, -1, 5) == CONSTANTS["OBJECT"]  # fuera del mapa = muro
-    assert w.name_at(borde, -1, 5) == ""           # fuera del mapa: texto vacío (spec)
+    edge_creature = w.add_creature(compile_creature(vision=3), 1, 5)
+    assert w.see(edge_creature, -1, 5) == CONSTANTS["OBJECT"]  # fuera del mapa = muro
+    assert w.name_at(edge_creature, -1, 5) == ""           # fuera del mapa: texto vacío (spec)
     print("  OK, ALLY/ENEMY/OBJECT/GROUND, radio y borde-roca")
     print("=== see y name OK ===\n")
 
@@ -265,38 +308,38 @@ def test_roar():
     """Roar lo oyen quienes están en el radio, solo el tick siguiente (tick anterior)."""
     print("=== roar ===")
     w = World(10, 10)
-    a = w.add_creature(compilar(vision=3), 5, 5)
-    oido = w.add_creature(compilar(), 7, 5)        # dist 2: oye
-    lejos = w.add_creature(compilar(), 9, 9)       # dist 4: no oye
+    a = w.add_creature(compile_creature(vision=3), 5, 5)
+    listener = w.add_creature(compile_creature(), 7, 5)        # dist 2: oye
+    far = w.add_creature(compile_creature(), 9, 9)       # dist 4: no oye
     w.roar(a, 7)                                   # rugido en tick 0
     w.tick += 1                                    # ahora en tick 1: el rugido es del tick anterior
-    w.update_perceptions(oido)
-    assert w.perception(oido, "roars_near") == 1
-    assert w.perception(oido, "last_roar") == 7
-    w.update_perceptions(lejos)
-    assert w.perception(lejos, "roars_near") == 0
-    assert w.perception(lejos, "last_roar") == ""
+    w.update_perceptions(listener)
+    assert w.perception(listener, "roars_near") == 1
+    assert w.perception(listener, "last_roar") == 7
+    w.update_perceptions(far)
+    assert w.perception(far, "roars_near") == 0
+    assert w.perception(far, "last_roar") == ""
     # al pasar a tick 2, el rugido de tick 0 ya no es del "tick anterior"
     w.run_round()                                  # tick 1 -> 2, rugido caduca
-    w.update_perceptions(oido)
-    assert w.perception(oido, "roars_near") == 0
+    w.update_perceptions(listener)
+    assert w.perception(listener, "roars_near") == 0
     print("  OK, oído en el radio el tick siguiente, no fuera, caduca al siguiente")
     print("=== roar OK ===\n")
 
 
 def main():
-    test_nacimiento()
+    test_birth()
     test_move()
     test_attack()
     test_consume()
     test_reproduce()
-    test_vejez()
+    test_old_age()
     test_ictus()
-    test_e2e_rondas()
+    test_e2e_rounds()
     test_log_say()
-    test_percepciones()
+    test_perceptions()
     test_near()
-    test_see_nombre()
+    test_see_name()
     test_roar()
     print("TODOS LOS TESTS DEL MUNDO OK")
 

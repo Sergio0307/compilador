@@ -53,3 +53,9 @@ htmlcov/
 # Test artifacts
 test.ins
 *.tmp
+instinct.pdf
+
+# Local context / agent docs
+AGENTS.md
+CONTEXT.md
+
