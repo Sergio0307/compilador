@@ -10,7 +10,7 @@ __all__ = ["main"]
 
 
 def main(argv=None):
-    """Punto de entrada de la aplicación visual (`python -m ui`)."""
+    """Punto de entrada de la aplicación visual (`run_ui.py` / `instinct-ui`)."""
     from ui.app import run
 
     if argv is None:

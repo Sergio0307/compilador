@@ -75,12 +75,12 @@ especies válidas. Sale con código 1 si no queda ninguna especie válida.
 ### 2. Abrir la aplicación visual (Pygame)
 
 ```bash
-python -m ui
+python run_ui.py
 # o, si está instalado:
 instinct-ui
 # opcionales: directorio base de recursos, semilla y arranque en pantalla completa
-python -m ui --dir . --seed 42
-python -m ui --fullscreen
+python run_ui.py --dir . --seed 42
+python run_ui.py --fullscreen
 ```
 
 La interfaz es una ventana redimensionable con estética de cuaderno de campo
@@ -96,7 +96,7 @@ Controles:
   **Play** inicia la simulación y bloquea la edición.
 - **Juego**: **Pausa/Reanudar**, **Paso** (1 tick y pausa), velocidades
   **2 / 10 / 30 tps**, **Reiniciar** vuelve a preparación con mundo nuevo.
-- **Pantalla completa**: botón en la cabecera, `F11`, o `python -m ui --fullscreen`.
+- **Pantalla completa**: botón en la cabecera, `F11`, o `python run_ui.py --fullscreen`.
   `Esc` sale de pantalla completa (si está activa) o cierra la app.
 - Teclas: `Espacio` play/pausa, `S` paso, `R` reiniciar, `M` siguiente mapa en
   preparación, `1`/`2`/`3` velocidades 2/10/30 tps, `F11` pantalla completa.
@@ -297,7 +297,7 @@ base `Grass ('.', 100, 2)` y `Rock ('#', 100)`.
 ## 🧪 Tests
 
 ```bash
-.venv/bin/python -m pytest -q          # 156 tests (configurado con testpaths=["tests"])
+.venv/bin/python -m pytest -q          # 157 tests (configurado con testpaths=["tests"])
 .venv/bin/python -m pytest tests/ -v   # detallado
 ```
 
@@ -313,6 +313,7 @@ principal.
 ```text
 compilador/
 ├── main.py                 # entry raíz -> cli.main.main
+├── run_ui.py               # entry de la UI Pygame
 ├── lang/                   # compilador/intérprete
 │   ├── lexer.py, tokens.py, errors.py
 │   ├── parser.py           # cabecera + cuerpo -> AST
@@ -336,8 +337,7 @@ compilador/
 │   ├── console.py          # registro de carga + eventos del mundo
 │   ├── editor.py           # botones con iconos y estados
 │   ├── inspector.py        # ficha de criatura seleccionada
-│   ├── __init__.py         # main() / entrada
-│   └── __main__.py         # python -m ui
+│   └── __init__.py         # main() / entrada (usada por run_ui.py / instinct-ui)
 ├── terrains/, objects/, maps/, creatures/   # recursos base/ejemplos
 └── tests/                  # suite pytest
 ```

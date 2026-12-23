@@ -323,3 +323,9 @@ def test_ui_render_smoke_headless():
         app.draw()
     finally:
         pygame.quit()
+
+
+def test_run_ui_entrypoint_exists_and_package_main_removed():
+    """La UI se ejecuta con run_ui.py; no queda el entrypoint python -m ui."""
+    assert (ROOT / "run_ui.py").is_file()
+    assert not (ROOT / "ui" / "__main__.py").exists()
