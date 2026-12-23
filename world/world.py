@@ -92,8 +92,21 @@ class World:
             self._programs[key] = Program.from_species(species_def)
         return self._programs[key]
 
+    def can_place(self, x, y):
+        """¿Se puede colocar una criatura en (x, y)? Terreno pisable y libre."""
+        return self.terrain.is_walkable(x, y) and self.creature_at(x, y) is None
+
     def add_creature(self, species_def, x, y):
-        """Nace una criatura de `species_def` (SpeciesDef) en (x, y)."""
+        """Nace una criatura de `species_def` (SpeciesDef) en (x, y).
+
+        Valida límites, transitabilidad y ocupación (spec 3 y 4.2): lanza
+        ValueError si la casilla no es válida.
+        """
+        if not self.can_place(x, y):
+            raise ValueError(
+                f"no se puede colocar una criatura en ({x}, {y}): "
+                "fuera del mapa, sobre un objeto o casilla ocupada"
+            )
         creature = Creature(
             species_def,
             CreatureExecution(self._program_of(species_def)),
@@ -102,6 +115,15 @@ class World:
         )
         self.creatures.append(creature)
         return creature
+
+    def remove_creature(self, creature):
+        """Quita una criatura viva del mundo (p.ej. durante la preparación)."""
+        if creature in self.creatures:
+            self.creatures.remove(creature)
+            creature.alive = False
+            creature.death_reason = "retirada"
+            return True
+        return False
 
     def free_cells(self):
         """Casillas transitables sin criatura viva."""
@@ -121,6 +143,8 @@ class World:
         return None
 
     def kill(self, creature, reason):
+        if not creature.alive:
+            return
         creature.kill(reason)
         self.log.append(("muerte", self.tick, creature.species, reason))
 
@@ -144,7 +168,7 @@ class World:
             try:
                 self.interpreter.run_turn(creature, self)
             except RuntimeFault as fault:
-                self.kill(creature, f"ictus: {fault.message}")
+                self.kill(creature, f"ictus: {fault}")
 
         for creature in self.creatures:
             if creature.alive:
@@ -158,6 +182,9 @@ class World:
                 self.kill(creature, "agotamiento")
             if creature.alive and creature.age >= creature.lifespan:
                 self.kill(creature, "vejez")
+
+        # Spec 3.4: los muertos desaparecen del mapa (además de quedar en el log).
+        self.creatures = [c for c in self.creatures if c.alive]
 
         self.terrain.regen_all()
         self.terrain.remove_destroyed_objects()
@@ -244,7 +271,9 @@ class World:
             "width": self.terrain.width,
             "height": self.terrain.height,
             "tick": self.tick,
-            "total_creatures": sum(1 for c in self.creatures if c.alive),
+            "total_creatures": sum(
+                1 for c in self.creatures if c.alive and c is not creature
+            ),
             "total_allies": sum(
                 1
                 for c in self.creatures
@@ -270,14 +299,20 @@ class World:
             "object_dx": object_dx,
             "object_dy": object_dy,
             "roars_near": len(heard),
-            "last_roar": heard[-1][3] if heard else "",
+            "last_roar": str(heard[-1][3]) if heard else "",
         }
 
     def perception(self, creature, name):
         """Valor del snapshot del turno; 'random' se sortea en cada lectura."""
         if name == "random":
             return self.random.randint(0, 99)
-        return creature.perceptions.get(name, 0)
+        if name not in creature.perceptions:
+            raise RuntimeFault(
+                f"percepción desconocida o no inicializada '{name}'",
+                filename=getattr(creature.species_def, "filename", None),
+                code="E_RUN_007",
+            )
+        return creature.perceptions[name]
 
     # ------------------------------------------------------------------
     # Funciones reservadas: coordenadas ABSOLUTAS
@@ -327,6 +362,8 @@ class World:
 
     def move(self, creature, dx, dy, speed):
         """Avanza hasta `speed` casillas; se para ante roca, borde o bicho."""
+        if dx == 0 and dy == 0:
+            return
         for _ in range(max(0, speed)):
             nx, ny = creature.x + dx, creature.y + dy
             if not self.terrain.is_walkable(nx, ny):
@@ -386,6 +423,7 @@ class World:
 
     def roar(self, creature, value):
         """Registra el rugido: lo oyen quienes están en su radio de visión."""
+        value = str(value)
         self.roars.append((self.tick, creature.x, creature.y, value))
         self.log.append(("rugido", self.tick, creature.species, value))
 

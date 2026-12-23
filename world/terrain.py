@@ -14,8 +14,15 @@ Mantiene retrocompatibilidad con la API previa (GROUND/ROCK como enteros,
 add_rock, terrain_at devuelve código entero, etc.).
 """
 
+from loaders.object_loader import ObjectDef
+from loaders.terrain_loader import TerrainDef
+
 GROUND = 0
 ROCK = 1
+
+# Base obligatoria (spec 3.2): Grass ('.', 100, 2) y Rock ('#', 100)
+DEFAULT_GRASS = TerrainDef("Grass", ".", 100, 2)
+DEFAULT_ROCK = ObjectDef("Rock", "#", 100)
 
 
 class Terrain:
@@ -24,9 +31,13 @@ class Terrain:
     def __init__(self, width, height, terrain_defs=None, object_defs=None):
         self.width = width
         self.height = height
-        # char -> TerrainDef / ObjectDef (cargados desde archivos .te / .ob)
-        self.terrain_defs = terrain_defs or {}
-        self.object_defs = object_defs or {}
+        # char -> TerrainDef / ObjectDef; la base Grass/Rock siempre existe
+        self.terrain_defs = dict(terrain_defs or {})
+        self.object_defs = dict(object_defs or {})
+        if "." not in self.terrain_defs:
+            self.terrain_defs["."] = DEFAULT_GRASS
+        if "#" not in self.object_defs and "#" not in self.terrain_defs:
+            self.object_defs["#"] = DEFAULT_ROCK
 
         # Terreno por defecto: el primer terreno declarado (o '.' si no hay).
         # FORA do mapa se comporta como ROCK (obstáculo indestructible).

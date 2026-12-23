@@ -305,9 +305,9 @@ def test_perceptions():
     assert p["health"] == 10 and p["age"] == 0 and p["lifespan"] == 100
     assert p["species"] == "Uruk" and p["faction"] == "isengard"
     assert (p["x"], p["y"]) == (5, 5) and p["vision"] == 2
-    assert p["terrain_here"] == "." and p["reserve_here"] == 7
+    assert p["terrain_here"] == "Grass" and p["reserve_here"] == 7
     assert p["width"] == 10 and p["height"] == 10 and p["tick"] == 0
-    assert p["total_creatures"] == 3
+    assert p["total_creatures"] == 2                 # excluye a 'a'
     assert p["total_allies"] == 1 and p["total_enemies"] == 1  # excluye a 'a'
     assert 0 <= w.perception(a, "random") <= 99
     a.health = 4
@@ -389,8 +389,8 @@ def test_see_name():
     assert w.see(a, 5, 5) == CONSTANTS["ALLY"]    # la casilla propia: ALLY
     assert w.name_at(a, 5, 5) == "Uruk"           # nombre de la propia especie
     assert w.name_at(a, 7, 5) == "Orc"
-    assert w.name_at(a, 6, 7) == "#"              # objeto roca (sin object_defs, devuelve char)
-    assert w.name_at(a, 5, 6) == "."              # terreno suelo por defecto
+    assert w.name_at(a, 6, 7) == "Rock"           # base Rock por defecto
+    assert w.name_at(a, 5, 6) == "Grass"          # base Grass por defecto
     assert w.see(a, 5, 9) == CONSTANTS["NONE"]     # dist 4 > vision 3
     assert w.name_at(a, 5, 9) == ""
     edge_creature = w.add_creature(compile_creature(vision=3), 1, 5)
@@ -411,7 +411,7 @@ def test_roar():
     w.tick += 1                                    # ahora en tick 1: el rugido es del tick anterior
     w.update_perceptions(listener)
     assert w.perception(listener, "roars_near") == 1
-    assert w.perception(listener, "last_roar") == 7
+    assert w.perception(listener, "last_roar") == "7"
     w.update_perceptions(far)
     assert w.perception(far, "roars_near") == 0
     assert w.perception(far, "last_roar") == ""
@@ -421,6 +421,79 @@ def test_roar():
     assert w.perception(listener, "roars_near") == 0
     print("  OK, oído en el radio el tick siguiente, no fuera, caduca al siguiente")
     print("=== roar OK ===\n")
+
+
+
+def test_base_grass_and_rock_always_work():
+    """Base Grass (. 100 2) y Rock (# 100) existen sin cargar archivos."""
+    w = World(3, 3)
+    assert w.terrain.terrain_name_at(0, 0) == "Grass"
+    assert w.terrain.terrain_reserve_at(0, 0) == 100
+    w.terrain.set_reserve(0, 0, 90)
+    w.run_round()
+    assert w.terrain.terrain_reserve_at(0, 0) == 92  # regen 2
+    w.terrain.add_rock(1, 1)
+    assert w.terrain.object_name_at(1, 1) == "Rock"
+    assert w.terrain.object_reserve_at(1, 1) == 100
+    w.run_round()
+    assert w.terrain.object_at(1, 1) == "#"          # no desaparece
+
+
+def test_add_creature_validation():
+    """add_creature rechaza fuera de mapa, objeto y casilla ocupada."""
+    import pytest
+    w = World(3, 3)
+    sp = compile_creature()
+    w.add_creature(sp, 1, 1)
+    with pytest.raises(ValueError):
+        w.add_creature(sp, 1, 1)       # ocupada
+    with pytest.raises(ValueError):
+        w.add_creature(sp, -1, 0)      # fuera
+    with pytest.raises(ValueError):
+        w.add_creature(sp, 3, 0)       # fuera
+    w.terrain.add_rock(2, 2)
+    with pytest.raises(ValueError):
+        w.add_creature(sp, 2, 2)       # objeto
+
+
+def test_dead_creatures_are_pruned_and_not_logged_twice():
+    """Los muertos desaparecen al final del turno y kill es idempotente."""
+    w = World(5, 5)
+    c = w.add_creature(compile_creature(health=1, lifespan=100), 1, 1)
+    w.run_round()
+    assert not c.alive
+    assert c not in w.creatures
+    deaths = [e for e in w.log if e[0] == "muerte"]
+    assert len(deaths) == 1
+    w.kill(c, "otra vez")
+    assert len([e for e in w.log if e[0] == "muerte"]) == 1
+
+
+def test_ictus_log_includes_location():
+    """El mensaje de ictus en log/death_reason incluye archivo y línea."""
+    w = World(5, 5)
+    c = w.add_creature(compile_creature("z = 1 / 0\n"), 1, 1)
+    w.run_round()
+    assert "t.ins:7" in c.death_reason, c.death_reason
+    assert any(e[0] == "muerte" and "t.ins:7" in str(e[3]) for e in w.log)
+
+
+def test_perception_unknown_raises():
+    """Pedir una percepción inexistente ya no devuelve 0 en silencio."""
+    import pytest
+    from lang.errors import RuntimeFault
+    w = World(2, 2)
+    c = w.add_creature(compile_creature(), 0, 0)
+    with pytest.raises(RuntimeFault):
+        w.perception(c, "no_existe")
+
+
+def test_move_zero_direction_is_noop():
+    """move(0, 0, velocidad) no se queda iterando velocidad veces."""
+    w = World(3, 3)
+    c = w.add_creature(compile_creature(), 1, 1)
+    w.move(c, 0, 0, 10_000_000)
+    assert (c.x, c.y) == (1, 1)
 
 
 def main():
