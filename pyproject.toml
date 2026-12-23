@@ -19,11 +19,15 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Games/Entertainment :: Simulation",
     "Topic :: Software Development :: Compilers",
 ]
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+    "pygame>=2.5",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -33,13 +37,14 @@ dev = [
 
 [project.scripts]
 instinct = "cli.main:main"
+instinct-ui = "ui:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["cli*", "lang*", "loaders*", "world*"]
+include = ["cli*", "lang*", "loaders*", "ui*", "world*"]
 
 [tool.pytest.ini_options]
-testpaths = ["lang", "loaders", "world"]
+testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
@@ -48,6 +53,8 @@ addopts = "-v --tb=short"
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+
+[tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP", "B", "C4", "SIM", "T20"]
 ignore = ["E501"]
 
