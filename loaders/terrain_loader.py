@@ -71,7 +71,7 @@ class TerrainLoader:
         acumula errores sin detenerse.
         """
         try:
-            with open(path, encoding="utf-8") as fh:
+            with open(path, encoding="utf-8-sig") as fh:
                 lines = fh.readlines()
         except OSError as exc:
             self.errors.append(f"{path}: no se pudo leer el archivo: {exc}")

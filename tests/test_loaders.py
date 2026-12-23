@@ -301,6 +301,47 @@ def test_map_loader_accumulates_uneven_row_and_char_errors():
         assert "fila con largo" in text and "char desconocido" in text
 
 
+
+def test_loaders_tolerate_utf8_bom():
+    """Archivos .te/.ob/.map con BOM UTF-8 se cargan igual que sin BOM."""
+    with tempfile.TemporaryDirectory() as d:
+        write_file(
+            os.path.join(d, "grass.te"),
+            "\ufeffterrain Grass\nchar .\nresource_max 100\nregen 2\n",
+        )
+        write_file(
+            os.path.join(d, "rock.ob"),
+            "\ufeffobject Rock\nchar #\nresource_max 100\n",
+        )
+        write_file(
+            os.path.join(d, "plain.map"),
+            "\ufeffPlain\n.#\n..\n",
+        )
+        tloader = TerrainLoader(d)
+        tloader.load_all()
+        assert tloader.errors == [] and "." in tloader.terrains
+        assert tloader.terrains["."].name == "Grass"
+        oloader = ObjectLoader(d, terrain_chars=tloader.terrains)
+        oloader.load_all()
+        assert oloader.errors == [] and "#" in oloader.objects
+        assert oloader.objects["#"].name == "Rock"
+        mloader = MapLoader(d, terrain_chars=tloader.terrains, object_chars=oloader.objects)
+        mloader.load_all()
+        assert mloader.errors == [], mloader.errors
+        assert "Plain" in mloader.maps
+        assert mloader.maps["Plain"].rows == [".#", ".."]
+
+
+def test_map_loader_accepts_base_fallback_chars_without_files():
+    """Un mapa con solo '.', '#' carga aunque no haya definiciones cargadas."""
+    with tempfile.TemporaryDirectory() as md:
+        write_file(os.path.join(md, "base.map"), "Base\n.#\n..\n")
+        mloader = MapLoader(md, terrain_chars={}, object_chars={})
+        mloader.load_all()
+        assert mloader.errors == [], mloader.errors
+        assert "Base" in mloader.maps
+
+
 def test_repository_base_resources_load():
     """Los recursos base del repo cargan y los ejemplos .ins compilan."""
     from lang.compiler import compile_species

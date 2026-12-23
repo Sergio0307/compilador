@@ -72,7 +72,7 @@ class MapLoader:
         Valida largo uniforme y que cada char sea conocido.
         """
         try:
-            with open(path, encoding="utf-8") as fh:
+            with open(path, encoding="utf-8-sig") as fh:
                 lines = fh.readlines()
         except OSError as exc:
             self.errors.append(f"{path}: no se pudo leer el archivo: {exc}")
@@ -121,7 +121,11 @@ class MapLoader:
         for offset, row in enumerate(rows):
             lineno = 2 + offset
             for col, ch in enumerate(row, start=1):
-                if ch not in self.terrain_chars and ch not in self.object_chars:
+                if (
+                    ch not in self.terrain_chars
+                    and ch not in self.object_chars
+                    and ch not in {".", "#"}
+                ):
                     self.errors.append(
                         f"{path}:{lineno}:{col}: char desconocido {ch!r} "
                         f"(no declarado en ningún terreno u objeto)"
