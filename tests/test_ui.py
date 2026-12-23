@@ -12,10 +12,15 @@ import pygame
 from ui.app import (
     GameApp,
     GameController,
+    MAP_RECT,
+    ResourceBundle,
     WINDOW_H,
     WINDOW_W,
     load_resources,
 )
+from ui.renderer import WorldRenderer, cell_at_pixel, map_metrics
+from ui.theme import compute_layout
+from world.world import World
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -147,6 +152,62 @@ def test_controller_map_switch_and_inspector():
         assert c.selected_map_name != first
         c.cycle_map(-1)
         assert c.selected_map_name == first
+
+
+
+
+def test_controller_without_maps_blocks_simulation():
+    """Sin mapas cargados no se coloca ni se juega sobre un mundo sintético."""
+    c = GameController(ResourceBundle())
+    assert c.world is None
+    assert not c.place_at(0, 0)
+    assert not c.play_pause()
+    assert c.step() == 0
+    assert c.update(1.0) == 0
+    lines = "\n".join(c.console.all_lines)
+    assert "No hay mapa" in lines
+
+
+def test_controller_isolates_internal_simulation_errors():
+    """Un error interno durante run_round se registra y no tumba la UI."""
+    c = GameController(make_bundle(), seed=1)
+    c.play_pause()
+
+    def boom():
+        raise RuntimeError("fallo interno")
+
+    c.world.run_round = boom
+    assert c.step() == 0
+    assert c.paused
+    assert any("Error interno" in line for line in c.console.all_lines)
+
+
+def test_ui_renderer_large_map_is_safe():
+    """Mapas más grandes que el canvas no generan rects inválidos ni rompen el render."""
+    w = World(1000, 900)
+    w.terrain.add_rock(1, 1)
+    surface = pygame.Surface((WINDOW_W, WINDOW_H))
+    renderer = WorldRenderer()
+    renderer.draw_world(surface, MAP_RECT, w)
+    cell, ox, oy = map_metrics(MAP_RECT, w)
+    assert cell == 1
+    assert ox == MAP_RECT.x and oy == MAP_RECT.y
+    assert cell_at_pixel(MAP_RECT, w, (MAP_RECT.x, MAP_RECT.y)) == (0, 0)
+
+
+
+def test_layout_is_responsive_window_resize_and_fullscreen():
+    """El layout cabe en ventana normal, redimensionada y pantalla completa."""
+    for width, height in ((1240, 820), (1920, 1080), (900, 600), (1024, 768)):
+        layout = compute_layout(width, height)
+        assert layout.header.width == width
+        assert layout.map_canvas.w > 0 and layout.map_canvas.h > 0
+        assert layout.controls.bottom <= layout.console.top
+        assert layout.console.bottom <= layout.inspector.top
+        assert layout.inspector.bottom <= layout.sidebar.bottom
+        assert layout.map_panel.right <= layout.sidebar.x
+        assert layout.sidebar.right <= width
+        assert layout.inspector.bottom <= height
 
 
 def test_ui_render_smoke_headless():
