@@ -1,0 +1,169 @@
+"""Tests de la UI Pygame: lógica de controlador y render headless."""
+
+import os
+from pathlib import Path
+
+# Drivers dummy para poder inicializar pygame sin monitor en tests.
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+
+import pygame
+
+from ui.app import (
+    GameApp,
+    GameController,
+    WINDOW_H,
+    WINDOW_W,
+    load_resources,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def make_bundle():
+    return load_resources(str(ROOT))
+
+
+def test_load_resources_from_repo():
+    bundle = make_bundle()
+    assert bundle.errors == [], bundle.errors
+    assert "." in bundle.terrain_defs
+    assert bundle.terrain_defs["."].name == "Grass"
+    assert "#" in bundle.object_defs
+    assert bundle.object_defs["#"].name == "Rock"
+    assert bundle.map_defs
+    assert {"Hobbit", "Ent", "Dwarf", "Uruk"} <= set(bundle.species)
+
+
+def test_load_resources_accumulates_errors_without_crashing(tmp_path):
+    (tmp_path / "terrains").mkdir()
+    (tmp_path / "terrains" / "bad.te").write_text(
+        "terrain Bad\nchar ab\nresource_max -1\nregen 1\n", encoding="utf-8"
+    )
+    (tmp_path / "terrains" / "grass.te").write_text(
+        "terrain Grass\nchar .\nresource_max 100\nregen 2\n", encoding="utf-8"
+    )
+    (tmp_path / "objects").mkdir()
+    (tmp_path / "objects" / "rock.ob").write_text(
+        "object Rock\nchar #\nresource_max 100\n", encoding="utf-8"
+    )
+    (tmp_path / "maps").mkdir()
+    (tmp_path / "maps" / "ok.map").write_text("Ok\n.#\n", encoding="utf-8")
+    (tmp_path / "creatures").mkdir()
+    (tmp_path / "creatures" / "bad.ins").write_text(
+        "creature Bad\nstart:\nwait(1)\n", encoding="utf-8"
+    )
+    bundle = load_resources(str(tmp_path))
+    # El terreno malo no se cargó, pero el mapa y el objeto sí, y hubo errores
+    assert bundle.errors
+    assert "Bad" not in {t.name for t in bundle.terrain_defs.values()}
+    assert "Ok" in bundle.map_defs
+    assert bundle.species == {}
+
+
+def test_controller_placement_validation_and_removal():
+    c = GameController(make_bundle(), seed=1)
+    assert c.phase == "prep"
+    c.select_species("Hobbit")
+    # El mapa valle.map tiene rocas en (3, 1)
+    assert not c.place_at(3, 1)
+    assert not c.place_at(-1, 0)
+    free = c.world.free_cells()
+    x, y = free[0]
+    assert c.place_at(x, y)
+    assert c.world.creature_at(x, y) is not None
+    assert not c.place_at(x, y)  # ocupada
+    assert len(c.world.creatures) == 1
+    # Quitar con click derecho o modo remove
+    assert c.click_cell(x, y, button=3)
+    assert c.world.creature_at(x, y) is None
+    assert c.place_at(x, y)
+    assert c.toggle_mode() and c.mode == "remove"
+    assert c.click_cell(x, y, button=1)
+    assert c.world.creature_at(x, y) is None
+    assert not c.remove_at(x, y)
+
+
+def test_controller_play_pause_step_speeds_and_lock():
+    c = GameController(make_bundle(), seed=7)
+    c.select_species("Uruk")
+    free = c.world.free_cells()
+    x, y = free[0]
+    assert c.place_at(x, y)
+    assert c.world.tick == 0
+
+    # Play bloquea edición
+    c.play_pause()
+    assert c.phase == "play" and not c.paused
+    free2 = c.world.free_cells()
+    if free2:
+        assert not c.place_at(*free2[0])
+    assert not c.remove_at(x, y)
+    assert len(c.world.creatures) == 1
+
+    # Velocidades: 10 tps -> 0.5 s = 5 ticks; 30 tps -> 1/30 s = 1 tick
+    c.set_speed(10)
+    assert c.update(0.5) == 5
+    assert c.world.tick == 5
+    c.set_speed(30)
+    assert c.update(1.0 / 30) == 1
+    assert c.world.tick == 6
+    assert c.set_speed(2)
+    assert c.update(0.5) == 1
+
+    # Pausa y paso
+    c.play_pause()
+    assert c.paused
+    assert c.update(10.0) == 0
+    assert c.step() == 1
+    assert c.world.tick == 8  # step pausa y avanza 1
+
+    # Reset vuelve a preparación limpia
+    assert c.reset()
+    assert c.phase == "prep"
+    assert c.world.tick == 0
+    assert c.world.creatures == []
+    # Las líneas de carga se conservan; las de mundo se limpian
+    assert isinstance(c.console.all_lines, list)
+
+
+def test_controller_map_switch_and_inspector():
+    c = GameController(make_bundle(), seed=3)
+    c.select_species("Ent")
+    free = c.world.free_cells()
+    x, y = free[0]
+    c.place_at(x, y)
+    c.play_pause()
+    c.click_cell(x, y, button=1)
+    assert c.selected_creature is not None
+    assert c.selected_creature.species == "Ent"
+    c.play_pause()
+    c.reset()
+    # En preparación se puede cambiar mapa y recrea mundo
+    names = c.map_names
+    if len(names) > 1:
+        first = c.selected_map_name
+        c.cycle_map(1)
+        assert c.selected_map_name != first
+        c.cycle_map(-1)
+        assert c.selected_map_name == first
+
+
+def test_ui_render_smoke_headless():
+    bundle = make_bundle()
+    c = GameController(bundle, seed=2)
+    c.select_species("Hobbit")
+    free = c.world.free_cells()
+    x, y = free[0]
+    c.place_at(x, y)
+    c.play_pause()
+    c.update(0.2)
+    c.play_pause()
+
+    pygame.init()
+    try:
+        screen = pygame.display.set_mode((WINDOW_W, WINDOW_H))
+        app = GameApp(screen, c)
+        app.draw()
+    finally:
+        pygame.quit()
