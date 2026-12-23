@@ -28,7 +28,7 @@ from lang.catalog import CONSTANTS
 from lang.errors import RuntimeFault
 from lang.interpreter import CreatureExecution, Interpreter, Program
 from world.creature import Creature
-from world.terrain import GROUND, ROCK, Terrain
+from world.terrain import Terrain
 
 
 def _sign(value):
@@ -45,6 +45,7 @@ class World:
         terrain_defs=None,
         object_defs=None,
         map_def=None,
+        max_log_entries=100_000,
     ):
         """Crea el mundo.
 
@@ -66,9 +67,37 @@ class World:
         self.creatures = []
         self.roars = []
         self.log = []
+        self.log_start = 0              # índice absoluto de self.log[0]
+        self.log_limit = max_log_entries
         self.interpreter = Interpreter()
         self.random = random.Random(seed)
         self._programs = {}
+
+    def _append_log(self, entry):
+        """Añade un evento al log con tope opcional de memoria."""
+        self.log.append(entry)
+        limit = self.log_limit
+        if limit is not None and len(self.log) > max(0, limit):
+            excess = len(self.log) - max(0, limit)
+            del self.log[:excess]
+            self.log_start += excess
+
+    @property
+    def log_count(self):
+        """Número total absoluto de eventos registrados alguna vez."""
+        return self.log_start + len(self.log)
+
+    def log_entries_since(self, index):
+        """Devuelve (eventos_nuevos, nuevo_indice_absoluto) desde `index`."""
+        total = self.log_start + len(self.log)
+        if index is None:
+            index = 0
+        if index < self.log_start:
+            index = self.log_start
+        if index > total:
+            return [], index
+        offset = index - self.log_start
+        return self.log[offset:], total
 
     @classmethod
     def from_loaders(cls, map_def, terrain_defs, object_defs, seed=None):
@@ -146,7 +175,7 @@ class World:
         if not creature.alive:
             return
         creature.kill(reason)
-        self.log.append(("muerte", self.tick, creature.species, reason))
+        self._append_log(("muerte", self.tick, creature.species, reason))
 
     # ------------------------------------------------------------------
     # Rondas
@@ -171,7 +200,9 @@ class World:
                 self.kill(creature, f"ictus: {fault}")
 
         for creature in self.creatures:
-            if creature.alive:
+            # Spec 2.7.8: una recién nacida tiene su primer turno el tick
+            # siguiente, así que no recibe el cierre de su tick de nacimiento.
+            if creature.alive and creature.born_tick != self.tick:
                 creature.age += 1
                 creature.health -= 1
         for creature in self.creatures:
@@ -362,9 +393,9 @@ class World:
 
     def move(self, creature, dx, dy, speed):
         """Avanza hasta `speed` casillas; se para ante roca, borde o bicho."""
-        if dx == 0 and dy == 0:
+        if (dx == 0 and dy == 0) or speed <= 0:
             return
-        for _ in range(max(0, speed)):
+        for _ in range(speed):
             nx, ny = creature.x + dx, creature.y + dy
             if not self.terrain.is_walkable(nx, ny):
                 break
@@ -374,7 +405,9 @@ class World:
 
     def _hurt(self, creature, dx, dy, damage, kind):
         """Daña a quien haya en la casilla relativa; (0,0) es el terreno bajo
-        la propia criatura, no la criatura misma."""
+        la propia criatura, no la criatura misma. Daño <= 0 no hace nada."""
+        if damage <= 0:
+            return
         tx = creature.x + dx
         ty = creature.y + dy
         # Con (0,0) el objetivo es el terreno bajo la propia criatura.
@@ -400,15 +433,19 @@ class World:
         self._hurt(creature, dx, dy, damage, "ataque")
 
     def consume(self, creature, dx, dy, damage, heal):
-        """Consume attack y además el atacante gana "heal" de vida."""
+        """Consume attack y además el atacante gana "heal" de vida (si heal > 0)."""
         self._hurt(creature, dx, dy, damage, "consume")
         if not creature.alive:
             return
-        creature.health = max(0, creature.health + heal)
+        if heal > 0:
+            creature.health += heal  # sin tope máximo (spec 2.4)
 
     def reproduce(self, creature, dx, dy, health):
         """Nace en la casilla adyacente si está libre, la madre debe tener
-        más de `health` puntos de vida y pierde esa cantidad."""
+        más de `health` puntos de vida y pierde esa cantidad. Si health <= 0,
+        es un aborto natural (no se gana vida ni nacen crías inviables)."""
+        if health <= 0:
+            return
         nx, ny = creature.x + dx, creature.y + dy
         if not self.terrain.is_walkable(nx, ny):
             return
@@ -419,14 +456,15 @@ class World:
         creature.health = creature.health - health
         child = self.add_creature(creature.species_def, nx, ny)
         child.health = health
-        self.log.append(("nacimiento", self.tick, child.species, (nx, ny)))
+        child.born_tick = self.tick
+        self._append_log(("nacimiento", self.tick, child.species, (nx, ny)))
 
     def roar(self, creature, value):
         """Registra el rugido: lo oyen quienes están en su radio de visión."""
         value = str(value)
         self.roars.append((self.tick, creature.x, creature.y, value))
-        self.log.append(("rugido", self.tick, creature.species, value))
+        self._append_log(("rugido", self.tick, creature.species, value))
 
     def say(self, creature, value):
         """No toca el mundo: va al log (lo imprime la CLI)."""
-        self.log.append(("dice", self.tick, creature.species, value))
+        self._append_log(("dice", self.tick, creature.species, value))

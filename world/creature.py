@@ -11,6 +11,7 @@ class Creature:
         self.species_def = species_def      # SpeciesDef: para reproducirse
         self.species = species_def.name     # percepción 'species'
         self.faction = species_def.faction
+        # Vida inicial de referencia (NO es un tope: consume puede superarla)
         self.max_health = species_def.health
         self.health = species_def.health
         self.vision = species_def.vision
@@ -21,6 +22,7 @@ class Creature:
         self.execution = execution
         self.alive = True
         self.death_reason = ""
+        self.born_tick = None              # tick de nacimiento por reproduce()
         self.perceptions = {}               # snapshot del turno (spec 2.7.2)
 
     def kill(self, reason):

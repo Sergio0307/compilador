@@ -164,8 +164,9 @@ class Terrain:
                 self._terrain_reserve[y][x] = amount
 
     def damage_at(self, x, y, damage):
-        """Quita `damage` de reserva al objeto si lo hay; si no, al terreno."""
-        if not self.in_bounds(x, y):
+        """Quita `damage` de reserva al objeto si lo hay; si no, al terreno.
+        Un daño no positivo no altera reservas (no cura ni aumenta)."""
+        if not self.in_bounds(x, y) or damage <= 0:
             return
         if self._object_char[y][x] is not None:
             self._object_reserve[y][x] = max(0, self._object_reserve[y][x] - damage)
@@ -208,22 +209,26 @@ class Terrain:
     # ------------------------------------------------------------------
 
     @classmethod
-    def from_map_def(cls, map_def, terrain_defs, object_defs):
+    def from_map_def(cls, map_def, terrain_defs=None, object_defs=None):
         """Crea una rejilla a partir de un MapDef y los diccionarios de
         definiciones de terreno y objeto.
 
         Cada carácter de cada fila se resuelve: si es char de terreno, se
         asigna ese terreno; si es char de objeto, se asigna el primer terreno
-        declarado como suelo y el objeto sobre él.
+        declarado como suelo y el objeto sobre él. Acepta diccionarios None
+        usando los fallbacks base Grass/Rock.
         """
-        terrain = cls(map_def.width, map_def.height, terrain_defs, object_defs)
+        terrain = cls(
+            map_def.width, map_def.height,
+            terrain_defs or {}, object_defs or {},
+        )
         default_char = terrain._default_terrain_char
         for y, row in enumerate(map_def.rows):
             for x, ch in enumerate(row):
-                if ch in object_defs:
+                if ch in terrain.object_defs:
                     terrain.set_terrain(x, y, default_char)
                     terrain.set_object(x, y, ch)
-                elif ch in terrain_defs:
+                elif ch in terrain.terrain_defs:
                     terrain.set_terrain(x, y, ch)
                     terrain.set_object(x, y, None)
                 else:

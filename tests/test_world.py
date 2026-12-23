@@ -233,8 +233,8 @@ def test_dead_creature_does_not_act():
     assert killer.alive
 
 
-def test_newborn_receives_end_of_tick():
-    """La cría no actúa en su tick de nacimiento, pero sí recibe el cierre del tick."""
+def test_newborn_first_turn_is_next_tick():
+    """Spec 2.7.8: la cría no actúa ni recibe cierre de tick hasta el tick siguiente."""
     w = World(10, 10)
     mother = w.add_creature(
         compile_creature(health=10, body="reproduce(1, 0, 5)\nwait(1)\n"), 5, 5
@@ -243,7 +243,74 @@ def test_newborn_receives_end_of_tick():
     daughter = w.creature_at(6, 5)
     assert daughter is not None and daughter is not mother
     assert mother.health == 4 and mother.age == 1
+    # Nace con la vida pedida, edad 0, y no envejece en su tick de nacimiento
+    assert daughter.health == 5 and daughter.age == 0
+
+    # En el tick siguiente actúa por primera vez y recién entonces recibe el cierre
+    w.run_round()
+    assert daughter.alive
     assert daughter.health == 4 and daughter.age == 1
+    assert mother.health == 3 and mother.age == 2
+
+
+
+def test_nonpositive_quantities_are_logical():
+    """Cantidades no positivas: sin curar daño negativo, sin curar al atacante
+    con heal negativo, sin reproducción inviable y sin aumentar reservas."""
+    w = World(6, 6)
+    parent = w.add_creature(compile_creature(health=10), 2, 2)
+    target = w.add_creature(compile_creature(health=10), 3, 2)
+    w.terrain.set_reserve(2, 2, 50)
+
+    w.attack(parent, 1, 0, -5)
+    w.consume(parent, 1, 0, -5, -5)
+    assert target.health == 10 and parent.health == 10
+
+    w.attack(parent, 0, 0, -5)
+    w.consume(parent, 0, 0, -5, -5)
+    assert w.terrain.terrain_reserve_at(2, 2) == 50
+    assert parent.health == 10
+
+    w.move(parent, 1, 0, -3)
+    assert (parent.x, parent.y) == (2, 2)
+
+    before = len(w.creatures)
+    w.reproduce(parent, 0, 1, 0)
+    w.reproduce(parent, 0, 1, -5)
+    assert len(w.creatures) == before
+    assert parent.health == 10
+
+
+def test_from_map_def_without_definitions_uses_base_fallback():
+    """from_map_def acepta None y usa Grass/Rock base para '.' y '#'."""
+    from world.terrain import Terrain
+
+    map_def = MapDef("Base", 2, 1, ["#."])
+    terrain = Terrain.from_map_def(map_def, None, None)
+    assert terrain.terrain_name_at(0, 0) == "Grass"
+    assert terrain.object_name_at(0, 0) == "Rock"
+    assert terrain.terrain_name_at(1, 0) == "Grass"
+    assert terrain.object_at(1, 0) is None
+    assert terrain.terrain_reserve_at(0, 0) == 100
+    assert terrain.object_reserve_at(0, 0) == 100
+
+
+def test_world_log_trimming_and_incremental_reader():
+    """El log está acotado pero los consumidores pueden leer por índice absoluto."""
+    w = World(5, 5, max_log_entries=2)
+    c = w.add_creature(compile_creature(), 1, 1)
+    for value in range(4):
+        w.say(c, value)
+    assert len(w.log) == 2
+    assert w.log_start == 2
+    assert w.log_count == 4
+    entries, new_index = w.log_entries_since(0)
+    assert [e[3] for e in entries] == [2, 3]
+    assert new_index == 4
+    entries, new_index = w.log_entries_since(3)
+    assert [e[3] for e in entries] == [3] and new_index == 4
+    entries, new_index = w.log_entries_since(4)
+    assert entries == [] and new_index == 4
 
 
 def test_ictus():
