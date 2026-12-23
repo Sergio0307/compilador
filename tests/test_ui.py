@@ -210,6 +210,28 @@ def test_layout_is_responsive_window_resize_and_fullscreen():
         assert layout.inspector.bottom <= height
 
 
+def test_fullscreen_toggle_and_f11():
+    """El botón/F11 alterna pantalla completa y recalcula el layout."""
+    bundle = make_bundle()
+    c = GameController(bundle, seed=1)
+    pygame.init()
+    try:
+        screen = pygame.display.set_mode((WINDOW_W, WINDOW_H), pygame.RESIZABLE)
+        app = GameApp(screen, c)
+        assert app.fullscreen is False
+        assert any(b.action == "fullscreen" for b in app._buttons())
+        assert app.toggle_fullscreen() is True
+        assert app.fullscreen is True
+        assert (app.layout.width, app.layout.height) == app.screen.get_size()
+        app.draw()
+        app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11))
+        assert app.fullscreen is False
+        assert (app.layout.width, app.layout.height) == app.screen.get_size()
+        app.draw()
+    finally:
+        pygame.quit()
+
+
 def test_ui_render_smoke_headless():
     bundle = make_bundle()
     c = GameController(bundle, seed=2)

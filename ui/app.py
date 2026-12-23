@@ -317,12 +317,13 @@ class GameController:
 
 
 class GameApp:
-    """Ventana Pygame: layout adaptable, controles claros y atajos."""
+    """Ventana Pygame: layout adaptable, controles claros, atajos y fullscreen."""
 
     def __init__(self, screen, controller):
         self.screen = screen
         self.controller = controller
         self.window_size = (WINDOW_W, WINDOW_H)
+        self.fullscreen = bool(screen.get_flags() & pygame.FULLSCREEN)
         self.running = True
         self.hover_pos = None
         self.layout = None
@@ -331,8 +332,18 @@ class GameApp:
         self._refresh_layout()
 
     # ------------------------------------------------------------------
-    # Ventana / layout
+    # Ventana / fullscreen / layout
     # ------------------------------------------------------------------
+
+    def _window_flags(self):
+        # En Wayland SDL ignora tamaños al pedir RESIZABLE y no restaura bien
+        # desde fullscreen; usamos ventana fija y el layout sigue adaptándose
+        # a fullscreen. En X11/Windows permitimos redimensionar la ventana.
+        try:
+            driver = pygame.display.get_driver()
+        except pygame.error:
+            driver = ""
+        return 0 if driver == "wayland" else pygame.RESIZABLE
 
     def _refresh_layout(self):
         w, h = self.screen.get_size()
@@ -340,12 +351,32 @@ class GameApp:
         self.fonts = FontBook(self.layout.scale)
         self.renderer = WorldRenderer(self.fonts)
 
+    def toggle_fullscreen(self):
+        """Alterna ventana ↔ pantalla completa y recalcula todo el layout."""
+        try:
+            if self.fullscreen:
+                self.screen = pygame.display.set_mode(
+                    self.window_size, self._window_flags()
+                )
+                self.fullscreen = False
+            else:
+                self.window_size = self.screen.get_size()
+                self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+                self.fullscreen = True
+            self._refresh_layout()
+            return True
+        except pygame.error:
+            self.fullscreen = bool(self.screen.get_flags() & pygame.FULLSCREEN)
+            return False
+
     def _handle_resize(self, size):
+        if self.fullscreen:
+            return
         new_w = max(720, int(size[0]))
         new_h = max(520, int(size[1]))
         self.window_size = (new_w, new_h)
         try:
-            self.screen = pygame.display.set_mode(self.window_size, pygame.RESIZABLE)
+            self.screen = pygame.display.set_mode(self.window_size, self._window_flags())
         except pygame.error:
             return
         self._refresh_layout()
@@ -428,6 +459,17 @@ class GameApp:
         geom["reset"] = geom["reset_row"].copy()
         return geom
 
+    def _fullscreen_button_rect(self):
+        s = self.layout.scale
+        w = max(150, int(round(196 * s)))
+        h = max(28, int(round(36 * s)))
+        return pygame.Rect(
+            self.layout.width - self.layout.margin - w,
+            self.layout.header.centery - h // 2,
+            w,
+            h,
+        )
+
     def _buttons(self):
         c = self.controller
         geom = self._control_geometry()
@@ -439,6 +481,14 @@ class GameApp:
         s = self.layout.scale
 
         buttons = [
+            Button(
+                self._fullscreen_button_rect(),
+                "Salir a ventana" if self.fullscreen else "Pantalla completa",
+                "fullscreen",
+                icon="window" if self.fullscreen else "fullscreen",
+                kind="secondary",
+                active=self.fullscreen,
+            ),
             Button(geom["map_row_prev"], "‹", "map_prev", disabled=not map_editable),
             Button(geom["map_row_next"], "›", "map_next", disabled=not map_editable),
             Button(geom["species_row_prev"], "‹", "species_prev", disabled=not species_editable),
@@ -487,7 +537,9 @@ class GameApp:
 
     def _dispatch(self, action):
         c = self.controller
-        if action == "map_prev":
+        if action == "fullscreen":
+            self.toggle_fullscreen()
+        elif action == "map_prev":
             c.cycle_map(-1)
         elif action == "map_next":
             c.cycle_map(1)
@@ -523,8 +575,13 @@ class GameApp:
             self._handle_resize((event.w, event.h))
             return
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_ESCAPE:
-                self.running = False
+            if event.key == pygame.K_F11:
+                self.toggle_fullscreen()
+            elif event.key == pygame.K_ESCAPE:
+                if self.fullscreen:
+                    self.toggle_fullscreen()
+                else:
+                    self.running = False
             elif event.key == pygame.K_SPACE:
                 c.play_pause()
             elif event.key == pygame.K_s:
@@ -583,6 +640,9 @@ class GameApp:
         surface.blit(title_img, (title_x, top))
         surface.blit(sub_img, (title_x, top + title_img.get_height() - 2))
 
+        fs_rect = self._fullscreen_button_rect()
+        draw_button(surface, fonts.button, self._buttons()[0], self.hover_pos)
+
         # Píldoras de estado
         if c.phase == "prep":
             state_text, dot = "Preparación", AMBER
@@ -604,7 +664,7 @@ class GameApp:
         ]
         title_end = title_x + max(title_img.get_width(), sub_img.get_width())
         pill_x = title_end + max(18, int(round(26 * layout.scale)))
-        max_pill_x = layout.width - layout.margin
+        max_pill_x = fs_rect.x - max(12, int(round(16 * layout.scale)))
         for text_value, font, dot_color in pills:
             width_est = font.size(text_value)[0] + 20 + (12 if dot_color else 0)
             if pill_x + width_est > max_pill_x:
@@ -757,10 +817,11 @@ class GameApp:
 
 
 def run(argv=None):
-    """Inicia la aplicación gráfica Pygame (ventana redimensionable)."""
+    """Inicia la aplicación gráfica Pygame (ventana redimensionable/fullscreen)."""
     args = list(argv or [])
     base_dir = "."
     seed = None
+    start_fullscreen = "--fullscreen" in args
     if "--dir" in args:
         idx = args.index("--dir")
         if idx + 1 < len(args):
@@ -775,11 +836,19 @@ def run(argv=None):
 
     pygame.init()
     pygame.display.set_caption("Instinct — Cuaderno de campo")
-    screen = pygame.display.set_mode((WINDOW_W, WINDOW_H), pygame.RESIZABLE)
+    driver = ""
+    try:
+        driver = pygame.display.get_driver()
+    except pygame.error:
+        pass
+    window_flags = 0 if driver == "wayland" else pygame.RESIZABLE
+    screen = pygame.display.set_mode((WINDOW_W, WINDOW_H), window_flags)
     clock = pygame.time.Clock()
     bundle = load_resources(base_dir)
     controller = GameController(bundle, seed=seed)
     app = GameApp(screen, controller)
+    if start_fullscreen:
+        app.toggle_fullscreen()
     try:
         app.loop(clock)
     finally:
