@@ -3,6 +3,9 @@
 
 from lang.compiler import compile_species
 from lang.catalog import CONSTANTS
+from loaders.map_loader import MapDef
+from loaders.object_loader import ObjectDef
+from loaders.terrain_loader import TerrainDef
 
 from world.world import World
 
@@ -113,6 +116,73 @@ def test_reproduce():
     assert len(w.creatures) == 2, len(w.creatures)
     print("  OK, nace con health, madre pierde vida, no nace en ocupada o roca")
     print("=== reproduce OK ===\n")
+
+
+# --------------------------------------------------------------------------
+# Terreno y objetos: reservas, regeneración y desaparición (spec 3.1/3.4)
+# --------------------------------------------------------------------------
+
+def test_terrain_and_object_reserves_are_separate():
+    """Golpear un objeto gasta su reserva, no la del terreno debajo."""
+    grass = TerrainDef("Grass", ".", 100, 2)
+    rock = ObjectDef("Rock", "#", 10)
+    w = World(5, 5, terrain_defs={".": grass}, object_defs={"#": rock})
+    c = w.add_creature(compile_creature(body="wait(1)\n"), 0, 0)
+    w.terrain.add_rock(1, 1)
+    assert w.terrain.terrain_reserve_at(1, 1) == 100
+    assert w.terrain.object_reserve_at(1, 1) == 10
+
+    w.attack(c, 1, 1, 4)
+    assert w.terrain.object_reserve_at(1, 1) == 6
+    assert w.terrain.terrain_reserve_at(1, 1) == 100
+    assert w.terrain.object_at(1, 1) == "#"
+
+    w.attack(c, 1, 1, 6)                  # reserva del objeto llega a 0
+    assert w.terrain.object_reserve_at(1, 1) == 0
+    assert w.terrain.object_at(1, 1) == "#"   # desaparece al final del tick
+    w.run_round()
+    assert w.terrain.object_at(1, 1) is None
+    assert w.terrain.terrain_name_at(1, 1) == "Grass"
+    assert w.terrain.terrain_reserve_at(1, 1) == 100
+
+
+def test_terrain_regen_caps_at_resource_max():
+    """El terreno recupera su regen por tick sin pasar de resource_max."""
+    grass = TerrainDef("Grass", ".", 100, 2)
+    w = World(2, 2, terrain_defs={".": grass})
+    c = w.add_creature(compile_creature(body="wait(1)\n"), 0, 0)
+    w.attack(c, 0, 0, 10)                 # (0,0) = terreno bajo la criatura
+    assert w.terrain.terrain_reserve_at(0, 0) == 90
+    w.run_round()
+    assert w.terrain.terrain_reserve_at(0, 0) == 92
+    w.terrain.set_reserve(0, 0, 99)
+    w.run_round()
+    assert w.terrain.terrain_reserve_at(0, 0) == 100
+
+
+def test_objects_do_not_regenerate():
+    """Un objeto dañado conserva su reserva (no tiene regen)."""
+    grass = TerrainDef("Grass", ".", 100, 2)
+    rock = ObjectDef("Rock", "#", 10)
+    w = World(3, 3, terrain_defs={".": grass}, object_defs={"#": rock})
+    c = w.add_creature(compile_creature(body="wait(1)\n"), 0, 0)
+    w.terrain.add_rock(1, 0)
+    w.attack(c, 1, 0, 4)
+    w.run_round()
+    assert w.terrain.object_reserve_at(1, 0) == 6
+
+
+def test_map_object_sits_over_first_declared_terrain():
+    """Un objeto en el mapa usa el primer terreno declarado como suelo."""
+    grass = TerrainDef("Grass", "G", 50, 1)
+    rock = ObjectDef("Rock", "#", 10)
+    m = MapDef("Test", 2, 1, ["#G"])
+    w = World(map_def=m, terrain_defs={"G": grass}, object_defs={"#": rock})
+    assert w.terrain.terrain_name_at(0, 0) == "Grass"
+    assert w.terrain.terrain_reserve_at(0, 0) == 50
+    assert w.terrain.object_name_at(0, 0) == "Rock"
+    assert w.terrain.object_reserve_at(0, 0) == 10
+    assert w.terrain.terrain_name_at(1, 0) == "Grass"
 
 
 # --------------------------------------------------------------------------
@@ -239,11 +309,37 @@ def test_perceptions():
     assert p["width"] == 10 and p["height"] == 10 and p["tick"] == 0
     assert p["total_creatures"] == 3
     assert p["total_allies"] == 1 and p["total_enemies"] == 1  # excluye a 'a'
-    assert 0 <= p["random"] <= 99, p["random"]
+    assert 0 <= w.perception(a, "random") <= 99
     a.health = 4
     assert w.perception(a, "health") == 10        # congelado hasta el turno
     print("  OK, snapshot completo y congelado")
     print("=== percepciones OK ===\n")
+
+
+def test_random_is_fresh_on_each_read():
+    """Cada lectura de random consume un valor nuevo del RNG (spec 2.6)."""
+    w = World(10, 10)
+    w.add_creature(
+        compile_creature(body="a = random\nb = random\nsay(a)\nsay(b)\nwait(1)\n"),
+        5, 5,
+    )
+
+    class FakeRandom:
+        def __init__(self):
+            self.value = 0
+
+        def randint(self, lo, hi):
+            assert (lo, hi) == (0, 99)
+            self.value += 1
+            return self.value
+
+        def shuffle(self, seq):
+            pass
+
+    w.random = FakeRandom()
+    w.run_round()
+    assert ("dice", 0, "Uruk", 1) in w.log, w.log
+    assert ("dice", 0, "Uruk", 2) in w.log, w.log
 
 
 def test_near():

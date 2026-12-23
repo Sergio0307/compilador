@@ -159,6 +159,9 @@ class World:
             if creature.alive and creature.age >= creature.lifespan:
                 self.kill(creature, "vejez")
 
+        self.terrain.regen_all()
+        self.terrain.remove_destroyed_objects()
+
         self.tick += 1
         self.roars = [r for r in self.roars if r[0] >= self.tick - 1]
         return [c for c in self.creatures if c.alive]
@@ -252,7 +255,7 @@ class World:
                 for c in self.creatures
                 if c.alive and c is not creature and c.faction != creature.faction
             ),
-            "random": self.random.randint(0, 99),
+            # 'random' no se congela: se muestrea en cada lectura (perception())
             # cerca (radio de visión)
             "allies_near": len(allies),
             "enemies_near": len(enemies),
@@ -271,7 +274,9 @@ class World:
         }
 
     def perception(self, creature, name):
-        """Valor del snapshot hecho al empezar el turno."""
+        """Valor del snapshot del turno; 'random' se sortea en cada lectura."""
+        if name == "random":
+            return self.random.randint(0, 99)
         return creature.perceptions.get(name, 0)
 
     # ------------------------------------------------------------------
@@ -349,11 +354,10 @@ class World:
             self._damage_terrain(creature, tx, ty, damage)
 
     def _damage_terrain(self, creature, x, y, damage):
-        """Reduce la reserva de la casilla, sea terreno u objeto."""
+        """Reduce la reserva del objeto si hay uno; si no, la del terreno."""
         if not self.terrain.in_bounds(x, y):
             return
-        current = self.terrain.reserve_at(x, y)
-        self.terrain.set_reserve(x, y, max(0, current - damage))
+        self.terrain.damage_at(x, y, damage)
 
     def attack(self, creature, dx, dy, damage):
         self._hurt(creature, dx, dy, damage, "ataque")
