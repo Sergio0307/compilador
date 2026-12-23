@@ -172,14 +172,23 @@ def test_instruction_budget_100():
     print("=== tope de 100 líneas OK ===\n")
 
 
-def test_wrap_same_turn():
-    """Al llegar al final del archivo vuelve a start en el MISMO turno."""
-    print("=== wrap en el mismo turno ===")
-    _, _, world = run_turns('say("a")\n')
+def test_wrap_next_turn():
+    """Al llegar al final del archivo se termina el turno y se envuelve al siguiente."""
+    _, _, world = run_turns('say("a")\n', turns=1)
     says = sum(1 for c in world.calls if c == ("say", "a"))
-    assert says == 100, says
-    print(f"  OK, envolvió a start y ejecutó hasta el tope ({says} says)")
-    print("=== wrap en el mismo turno OK ===\n")
+    assert says == 1, says
+    _, _, world2 = run_turns('say("a")\n', turns=2)
+    says2 = sum(1 for c in world2.calls if c == ("say", "a"))
+    assert says2 == 2, says2
+    print("=== envolver en el turno siguiente OK ===\n")
+
+
+def test_say_loop_respects_instruction_budget():
+    """say + goto start no llega a EOF: corta al presupuesto de 100 líneas."""
+    _, _, world = run_turns('say("a")\ngoto start\n', turns=1)
+    says = sum(1 for c in world.calls if c == ("say", "a"))
+    assert says == 50, says  # 2 instrucciones por vuelta, 100 en total
+    print("=== tope con bucle say OK ===\n")
 
 
 def test_memory_across_turns():
@@ -308,6 +317,55 @@ def test_error_with_line():
     print("=== línea del error OK ===\n")
 
 
+def test_wait_nonpositive_counts_as_one():
+    """Spec 2.4: wait(n) con n < 1 cuenta como wait(1), sin matar a la criatura."""
+    for body in ("wait(0)\nwait(1)\n", "wait(-3)\nwait(1)\n"):
+        creature, execution, world = run_turns(body, turns=1)
+        assert len(world.calls) == 0
+        assert execution.waiting == 0, execution.waiting
+        assert execution.pc == 1, execution.pc
+        assert world.update_count == 1
+    print("=== wait no positivo OK ===\n")
+
+
+def test_short_circuit_logical_operators():
+    """and/or no evalúan el lado derecho cuando no hace falta."""
+    body = (
+        "if 0 and (1 / 0) goto mal\n"
+        "if 1 or (1 / 0) goto bien\n"
+        "mal:\nwait(1)\n"
+        "bien:\nwait(1)\n"
+    )
+    _, _, world = run_turns(body, turns=1)
+    assert all(c != ("say", "mal") for c in world.calls)
+    assert world.update_count == 1
+    print("=== cortocircuito lógico OK ===\n")
+
+
+class CountingWorld(FakeWorld):
+    def __init__(self):
+        super().__init__()
+        self.random_reads = 0
+
+    def perception(self, creature, name):
+        if name == "random":
+            self.random_reads += 1
+            return 50
+        return super().perception(creature, name)
+
+
+def test_chained_comparison_evaluates_middle_once():
+    """0 < random < 100 lee random una sola vez."""
+    world = CountingWorld()
+    _, _, world = run_turns(
+        "if 0 < random < 100 goto ok\nsay(0)\nok:\nwait(1)\n",
+        world=world,
+    )
+    assert world.random_reads == 1, world.random_reads
+    assert not any(c[0] == "say" for c in world.calls)
+    print("=== comparación encadenada OK ===\n")
+
+
 def test_empty_program():
     """'start:' sin instrucciones: el guard corta el turno sin crashear."""
     print("=== programa vacío ===")
@@ -326,8 +384,12 @@ def main():
     test_say_no_consume()
     test_wait()
     test_instruction_budget_100()
-    test_wrap_same_turn()
+    test_wrap_next_turn()
+    test_say_loop_respects_instruction_budget()
     test_memory_across_turns()
+    test_wait_nonpositive_counts_as_one()
+    test_short_circuit_logical_operators()
+    test_chained_comparison_evaluates_middle_once()
     test_see_constants()
     test_name_function()
     test_perception()

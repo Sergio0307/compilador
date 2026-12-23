@@ -67,16 +67,11 @@ class Wait(Action):
     arity = 1
 
     def check(self, ctx, args, line=None, col=None, filename=None):
-        _require_numbers(args, line=line, col=col, filename=filename)
-        if args[0] < 1:
-            raise RuntimeFault(
-                "wait espera n >= 1",
-                line=line, col=col, filename=filename,
-                code="E_RUN_001",
-            )
+        _require_numbers(args, line=line, col=col, filename=filename, context="wait")
 
     def apply(self, ctx, args, line=None, col=None, filename=None):
-        turns = args[0]  # Ya validado >= 1
+        # Spec 2.4: n < 1 cuenta como 1.
+        turns = max(1, args[0])
         ctx.state.waiting = turns - 1
 
 

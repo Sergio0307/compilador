@@ -110,12 +110,22 @@ class EvalContext:
         if name in CONSTANTS:
             return CONSTANTS[name]
         if name in PERCEPTIONS:
-            return self.world.perception(self.creature, name)
+            try:
+                return self.world.perception(self.creature, name)
+            except RuntimeFault as fault:
+                if fault.line is None:
+                    raise RuntimeFault(
+                        fault.message,
+                        line=line, col=col, filename=self.filename,
+                        code=fault.code,
+                    ) from None
+                raise
         raise RuntimeFault(
             f"variable '{name}' leída antes de asignarse",
             line=line,
             col=col,
             filename=self.filename,
+            code="E_RUN_002",
         )
 
     def binary(self, op, a, b, line=None, col=None):
@@ -132,6 +142,7 @@ class EvalContext:
                 line=line,
                 col=col,
                 filename=self.filename,
+                code="E_RUN_006",
             )
         return impl(self, arg_values, line, col, self.filename)
 
@@ -158,20 +169,27 @@ class Interpreter:
         if state.waiting > 0:  # aún dormido: se salta el turno
             state.waiting -= 1
             return
-        if not state.program.instructions:  # 'start:' vacío: no hay nada
+        instructions = state.program.instructions
+        if not instructions:  # 'start:' vacío: no hay nada
             return
+
+        # Spec 2.7.6: si el turno anterior llegó al final del archivo,
+        # se continúa desde start: en ESTE turno.
+        if state.pc >= len(instructions) or state.pc < 0:
+            state.pc = state.program.labels.get("start", 0)
 
         world.update_perceptions(creature)  # spec 2.7.2: snapshot
         ctx = EvalContext(creature, world, state)
 
         for _ in range(MAX_INSTRUCTIONS):
-            # Wrap al inicio del bucle: si pc está al final, volver a start
-            if state.pc >= len(state.program.instructions):
-                state.pc = state.program.labels.get("start", 0)
+            # Llegar al final del archivo termina el turno actual; el próximo
+            # turno envolverá a start: (spec 2.7.6).
+            if state.pc >= len(instructions):
+                return
             instr = self._fetch(state)
             if self._execute(instr, ctx, state):
                 return
-        # Presupuesto agotado sin acción: el turno termina aquí.
+        # Presupuesto agotado sin acción: el turno termina aquí (como wait(1)).
 
     def _fetch(self, state):
         """Lectura pura: devuelve instrucción en pc actual (sin side-effects)."""
@@ -185,6 +203,7 @@ class Interpreter:
                 line=getattr(instr, "line", None),
                 col=getattr(instr, "col", None),
                 filename=ctx.filename,
+                code="E_RUN_006",
             )
         return handler(instr, ctx, state)
 
@@ -233,6 +252,7 @@ class Interpreter:
                 line=instr.line,
                 col=instr.col,
                 filename=ctx.filename,
+                code="E_RUN_006",
             )
         consumes = action.execute(ctx, args, instr.line, instr.col, ctx.filename)
         state.pc += 1
