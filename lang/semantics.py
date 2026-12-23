@@ -113,7 +113,7 @@ class SemanticAnalyzer:
                         f"en el bloque '{block.label}': goto a etiqueta "
                         f"inexistente '{destination}'",
                         line=instr.line,
-                        code="E_SEM_005",
+                        code="E_SEM_010",
                     )
 
 
@@ -203,7 +203,7 @@ class SemanticAnalyzer:
                     f"la función '{call.name}' espera {expected} argumentos, "
                     f"se encontraron {len(call.args)}",
                     line=call.line,
-                    code="E_SEM_007",
+                    code="E_SEM_011",
                 )
         elif call.name in ACTIONS:
             self.error(

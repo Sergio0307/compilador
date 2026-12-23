@@ -129,7 +129,7 @@ def test_unary():
 
 
 def test_not():
-    """'not' esta entre 'and' y las comparaciones (estilo Python)."""
+    """'not' vive en el nivel unario, por encima de * / % y comparaciones (spec 2.5)."""
     print("=== parse_not ===")
     cases = [
         ("not scared",
@@ -140,9 +140,9 @@ def test_not():
         ("not (x)", "UnaryOp(op='not', operand=Identifier(name='x', line=1, col=6), line=1, col=1)"),
         ("not 0",   "UnaryOp(op='not', operand=Number(value=0, line=1, col=5), line=1, col=1)"),
         ("not a < b",
-                    "UnaryOp(op='not', operand=BinaryOp(op='<', "
-                    "left=Identifier(name='a', line=1, col=5), "
-                    "right=Identifier(name='b', line=1, col=9), line=1, col=7), line=1, col=1)"),
+                    "BinaryOp(op='<', left=UnaryOp(op='not', "
+                    "operand=Identifier(name='a', line=1, col=5), line=1, col=1), "
+                    "right=Identifier(name='b', line=1, col=9), line=1, col=7)"),
         ("not a and b",
                     "BinaryOp(op='and', left=UnaryOp(op='not', "
                     "operand=Identifier(name='a', line=1, col=5), line=1, col=1), "
@@ -214,11 +214,11 @@ def test_precedence():
         ("not a and b",
          "BinaryOp(op='and', left=UnaryOp(op='not', operand=Identifier(name='a', line=1, col=5), "
          "line=1, col=1), right=Identifier(name='b', line=1, col=11), line=1, col=7)"),
-        # estilo Python: not por debajo de las comparaciones
+        # spec 2.5: not al nivel unario, por encima de las comparaciones
         ("not health < 20",
-         "UnaryOp(op='not', operand=BinaryOp(op='<', "
-         "left=Identifier(name='health', line=1, col=5), "
-         "right=Number(value=20, line=1, col=14), line=1, col=12), line=1, col=1)"),
+         "BinaryOp(op='<', left=UnaryOp(op='not', "
+         "operand=Identifier(name='health', line=1, col=5), line=1, col=1), "
+         "right=Number(value=20, line=1, col=14), line=1, col=12)"),
         # comparacion encadenada estilo Python: a <= x < b  ->  ChainedComparison
         ("0 <= x < 10",
          "ChainedComparison(operands=[Number(value=0, line=1, col=1), "
