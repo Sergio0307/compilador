@@ -193,23 +193,32 @@ def main(argv=None):
         print(f"{path}: {sp.name} ({sp.faction}) nace en ({x}, {y})")
 
     shown = 0
+    internal_error = False
     while world.tick < args.ticks and any(c.alive for c in world.creatures):
-        world.run_round()
-        for kind, tick, name, value in world.log[shown:]:
+        try:
+            world.run_round()
+        except Exception as error:
+            print(
+                f"error interno de simulación: {type(error).__name__}: {error}",
+                file=sys.stderr,
+            )
+            internal_error = True
+            break
+        entries, shown = world.log_entries_since(shown)
+        for kind, tick, name, value in entries:
             print(f"  [t{tick}] " + EVENT_WORDS[kind](name, value))
-        shown = len(world.log)
 
     living = [c for c in world.creatures if c.alive]
     print(f"\n=== fin en tick {world.tick}: {len(living)} vivas ===")
     for c in living:
         print(
-            f"  {c.species} ({c.faction}) hp {c.health}/{c.max_health} "
+            f"  {c.species} ({c.faction}) hp {c.health} "
             f"edad {c.age}/{c.lifespan} en ({c.x}, {c.y})"
         )
     for kind, _tick, name, reason in world.log:
         if kind == "muerte":
             print(f"  {name} murió: {reason}")
-    raise SystemExit(0)
+    raise SystemExit(1 if internal_error else 0)
 
 
 if __name__ == "__main__":

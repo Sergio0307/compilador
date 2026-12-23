@@ -198,6 +198,26 @@ class TestCLIAdditional:
         finally:
             cleanup_file(uruk)
 
+
+    def test_health_above_initial_is_shown_without_max(self):
+        """La vida no tiene tope: el resumen muestra hp actual, sin /inicial."""
+        healer = write_temp_file("""creature Healer
+faction f
+health 10
+vision 2
+lifespan 20
+start:
+consume(0, 0, 0, 100)
+goto start
+""")
+        try:
+            exit_code, out, err = run_main([healer, "--ticks", "1", "--seed", "1"])
+            assert exit_code == 0, err
+            assert "hp 109 " in out, out
+            assert "109/" not in out, out
+        finally:
+            cleanup_file(healer)
+
     def test_root_main_delegates_to_cli(self):
         """El main.py raíz delega en la CLI."""
         import subprocess, sys
