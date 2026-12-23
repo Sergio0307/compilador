@@ -162,5 +162,57 @@ wait(1)
             cleanup_file(orc)
 
 
+class TestCLIAdditional:
+    def test_invalid_species_is_skipped_while_valid_runs(self):
+        """Un .ins roto se reporta y las demás especies siguen simulando."""
+        valid = write_temp_file(URUK_SIMPLE)
+        invalid = write_temp_file("creature X\nfaction f\nhealth 10\nvision 2\nlifespan 10\nstart:\nbogus(1)\n")
+        try:
+            exit_code, out, err = run_main([valid, invalid, "--ticks", "1", "--seed", "1"])
+            assert exit_code == 0
+            assert "Uruk" in out and "nace en" in out
+            assert "bogus" in err and "acción desconocida" in err
+        finally:
+            cleanup_file(valid)
+            cleanup_file(invalid)
+
+    def test_all_invalid_species_exit_one(self):
+        """Si todas las especies son inválidas, sale con código 1."""
+        invalid = write_temp_file("creature X\nstart:\nwait(1)\n")
+        try:
+            exit_code, out, err = run_main([invalid])
+            assert exit_code == 1
+            assert "no hay especies" in err
+        finally:
+            cleanup_file(invalid)
+
+    def test_default_resources_do_not_report_missing_dirs(self):
+        """Con los recursos base del repo no hay errores de directorio faltante."""
+        uruk = write_temp_file(URUK_SIMPLE)
+        try:
+            exit_code, out, err = run_main([uruk, "--ticks", "1", "--seed", "1"])
+            assert exit_code == 0
+            assert "directorio de terrenos no encontrado" not in err
+            assert "directorio de objetos no encontrado" not in err
+            assert "directorio de mapas no encontrado" not in err
+        finally:
+            cleanup_file(uruk)
+
+    def test_root_main_delegates_to_cli(self):
+        """El main.py raíz delega en la CLI."""
+        import subprocess, sys
+        uruk = write_temp_file(URUK_SIMPLE)
+        try:
+            root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            result = subprocess.run(
+                [sys.executable, os.path.join(root, "main.py"), uruk, "--ticks", "1"],
+                cwd=root, capture_output=True, text=True, timeout=15,
+            )
+            assert result.returncode == 0, result.stderr
+            assert "Uruk" in result.stdout
+        finally:
+            cleanup_file(uruk)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

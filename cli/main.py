@@ -30,18 +30,24 @@ EVENT_WORDS = {
 
 def load_species(path):
     """Lee y compila un .ins; devuelve el SpeciesDef o aborta con error."""
+    species, error = try_load_species(path)
+    if error is not None:
+        print(error, file=sys.stderr)
+        raise SystemExit(1)
+    return species
+
+
+def try_load_species(path):
+    """Intenta cargar un .ins; devuelve (SpeciesDef, None) o (None, mensaje)."""
     try:
         with open(path, encoding="utf-8") as fh:
-            return compile_species(fh.read(), path)
+            return compile_species(fh.read(), path), None
     except OSError as error:
-        print(f"error: no se pudo leer {path}: {error}", file=sys.stderr)
-        raise SystemExit(1)
+        return None, f"error: no se pudo leer {path}: {error}"
     except InstinctError as error:
-        print(f"error: {error}", file=sys.stderr)
-        raise SystemExit(1)
+        return None, f"error: {error}"
     except Exception as error:  # 4.3: Red de seguridad para bugs internos
-        print(f"error interno en {path}: {error}", file=sys.stderr)
-        raise SystemExit(1)
+        return None, f"error interno en {path}: {error}"
 
 
 def load_resources(terrains_dir, objects_dir, maps_dir):
@@ -149,8 +155,17 @@ def main(argv=None):
             )
             raise SystemExit(1)
 
-    # Compila TODO antes de simular: un .ins roto corta aquí, sin gastar rondas
-    species = [(path, load_species(path)) for path in args.files]
+    # Compila las especies válidas; las inválidas se reportan y se omiten
+    species = []
+    for path in args.files:
+        sp, error = try_load_species(path)
+        if error is not None:
+            print(error, file=sys.stderr)
+            continue
+        species.append((path, sp))
+    if not species:
+        print("error: no hay especies .ins válidas para simular", file=sys.stderr)
+        raise SystemExit(1)
 
     # Construir el mundo: desde mapa si se seleccionó, o vacío por defecto
     if map_def is not None:
@@ -165,14 +180,15 @@ def main(argv=None):
             object_defs=object_defs,
         )
 
-    # 4.4: Calcular celdas libres una vez y actualizar incrementalmente
-    free_cells = set(world.free_cells())
+    # 4.4: celdas libres ordenadas con el RNG sembrado del mundo
+    free_cells = world.free_cells()
+    world.random.shuffle(free_cells)
 
     for path, sp in species:
         if not free_cells:
             print("error: no hay casillas libres para nacer", file=sys.stderr)
             raise SystemExit(1)
-        x, y = free_cells.pop()  # Elige y elimina de una vez
+        x, y = free_cells.pop()
         world.add_creature(sp, x, y)
         print(f"{path}: {sp.name} ({sp.faction}) nace en ({x}, {y})")
 
@@ -190,9 +206,9 @@ def main(argv=None):
             f"  {c.species} ({c.faction}) hp {c.health}/{c.max_health} "
             f"edad {c.age}/{c.lifespan} en ({c.x}, {c.y})"
         )
-    for c in world.creatures:
-        if not c.alive:
-            print(f"  {c.species} murió: {c.death_reason}")
+    for kind, _tick, name, reason in world.log:
+        if kind == "muerte":
+            print(f"  {name} murió: {reason}")
     raise SystemExit(0)
 
 
